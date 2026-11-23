@@ -14,7 +14,7 @@ Smart Home Tab（下称"本扩展"，原 Chrome Home Plugin）
 
 ## 会发起的网络请求
 
-以下请求由扩展页面直接发起，仅用于渲染新标签页上的内容，作者不接收、不存储这些请求或其中的数据：
+搜索框与历史记录复用 Chrome Search API。Chrome 会将关键词发送给你在浏览器设置中选择的默认搜索引擎。下表列出扩展直接发起的请求。
 
 | 目的 | 目标域名 | 发送内容 |
 | --- | --- | --- |
@@ -38,6 +38,7 @@ Smart Home Tab（下称"本扩展"，原 Chrome Home Plugin）
 
 - `storage`：保存上述配置与历史
 - `favicon`：在网址卡片上显示站点图标
+- `search`：使用 Chrome 当前默认搜索引擎打开用户发起的搜索。
 - 各站点主机权限：仅用于上表列出的内容请求
 - 可选主机权限（GitHub 代码片段、WebDAV 域名）：只在你于设置中点击推送/拉取/测试时按需申请，拒绝授权不影响其它功能；`chrome.storage.sync` 同步源不需要任何额外权限
 
@@ -55,6 +56,6 @@ Smart Home Tab（下称"本扩展"，原 Chrome Home Plugin）
 
 Smart Home Tab stores all configuration, cards and search history in your browser's local storage (`chrome.storage.local`). The developer operates no servers and does not collect, transmit or sell your data.
 
-Optional config sync talks only to the sync endpoint you configure yourself. Network requests are limited to the weather, trending, stock, precious-metal, exchange-rate and favicon endpoints listed above, and are used solely to render the new tab page.
+Search queries are sent through the Chrome Search API to the default search engine selected in Chrome. Optional sync uses the sync destination you configure. The extension also fetches the information and icons listed above to display on the new tab page.
 
 No analytics, no ads, no tracking, no web page content access. Uninstalling the extension removes all locally stored data.

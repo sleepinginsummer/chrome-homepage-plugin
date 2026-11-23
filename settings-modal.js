@@ -93,7 +93,7 @@ export const createSettingsModal = ({
    */
   const setFormSync = (sync) => {
     writeSyncForm($, sync)
-    for (const id of ['syncAutoPush', 'syncSectionCards', 'syncSectionEngines', 'syncSectionUi', 'syncSectionHistory']) {
+    for (const id of ['syncAutoPush', 'syncSectionCards', 'syncSectionUi', 'syncSectionHistory']) {
       const input = $(`#${id}`)
       const label = input?.closest('.engine-checkbox')
       if (label) label.classList.toggle('active', Boolean(input?.checked))
@@ -356,7 +356,7 @@ export const createSettingsModal = ({
     })
 
     // 分区开关只是配置项，勾选即落盘，不强制用户再点保存。
-    for (const id of ['syncSectionCards', 'syncSectionEngines', 'syncSectionUi', 'syncSectionHistory']) {
+    for (const id of ['syncSectionCards', 'syncSectionUi', 'syncSectionHistory']) {
       const input = $(`#${id}`)
       if (!input) continue
       input.addEventListener('change', async (evt) => {

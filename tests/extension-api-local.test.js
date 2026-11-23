@@ -13,13 +13,12 @@ describe('extension api local fallback', () => {
     vi.unstubAllGlobals()
   })
 
-  it('getConfig always returns merged default config with engines', async () => {
+  it('returns default configuration without inventing legacy engine settings', async () => {
     const chromeApi = createChromeStub()
     // 不写入任何配置，模拟首次安装/空配置
     const res = await handleMessageLocally(chromeApi, { type: 'getConfig' })
     expect(res.ok).toBe(true)
-    expect(Array.isArray(res.data.engines)).toBe(true)
-    expect(res.data.engines.length).toBeGreaterThan(0)
+    expect(res.data).not.toHaveProperty('engines')
     expect(res.data.ui.theme).toBe(DEFAULT_THEME)
   })
 
@@ -30,12 +29,12 @@ describe('extension api local fallback', () => {
     const loaded = await handleMessageLocally(chromeApi, { type: 'getConfig' })
 
     expect(loaded.data.ui).toEqual({ language: 'en', theme: DEFAULT_THEME })
-    expect(loaded.data.engines.length).toBeGreaterThan(0)
   })
 
   it('setConfig deep merges and persists language with theme', async () => {
     const chromeApi = createChromeStub()
-
+    const engines = [{ name: '自定义', baseUrl: 'https://example.com/?q=' }]
+    chromeApi.__stores.localStore.set(STORAGE_KEY, { engines, selectedEngines: [], rememberSelections: false })
     const saved = await handleMessageLocally(chromeApi, {
       type: 'setConfig',
       data: { ui: { language: 'en', theme: 'neo-brutalism' } }
@@ -49,7 +48,7 @@ describe('extension api local fallback', () => {
     expect(loaded.ok).toBe(true)
     expect(loaded.data.ui.language).toBe('en')
     expect(loaded.data.ui.theme).toBe('neo-brutalism')
-    expect(Array.isArray(loaded.data.engines)).toBe(true)
+    expect(loaded.data).toMatchObject({ engines, selectedEngines: [], rememberSelections: false })
 
     // 配置应写入 local，sync 仅保留给旧配置迁移。
     expect(chromeApi.__stores.localStore.has(STORAGE_KEY)).toBe(true)
@@ -114,23 +113,14 @@ describe('extension api local fallback', () => {
     expect(chromeApi.__stores.localStore.get(STORAGE_KEY).ui.theme).toBe('neo-brutalism')
   })
 
-  it('openTabs uses current tab for first url and creates background tabs for the rest', async () => {
+  it('opens a workbench link in a new active tab', async () => {
     const chromeApi = createChromeStub()
-
     const res = await handleMessageLocally(chromeApi, {
-      type: 'openTabs',
-      urls: ['', 'https://a.com', 'https://b.com']
+      type: 'openTabsInNewActive',
+      urls: ['https://a.com']
     })
     expect(res.ok).toBe(true)
-
-    // 重要断言：第一个有效 url 用 update(currentTab) 打开
-    expect(chromeApi.__calls.tabsUpdate.length).toBe(1)
-    expect(chromeApi.__calls.tabsUpdate[0].tabId).toBe(123)
-    expect(chromeApi.__calls.tabsUpdate[0].updateProperties.url).toBe('https://a.com')
-
-    // 其余 url 在后台新开
-    expect(chromeApi.__calls.tabsCreate.length).toBe(1)
-    expect(chromeApi.__calls.tabsCreate[0].url).toBe('https://b.com')
-    expect(chromeApi.__calls.tabsCreate[0].active).toBe(false)
+    expect(chromeApi.__calls.tabsUpdate).toHaveLength(0)
+    expect(chromeApi.__calls.tabsCreate).toEqual([{ url: 'https://a.com', active: true }])
   })
 })

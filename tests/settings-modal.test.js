@@ -40,7 +40,6 @@ const createDom = () => {
     token: register('#syncToken'),
     autoPush: register('#syncAutoPush'),
     sectionCards: register('#syncSectionCards'),
-    sectionEngines: register('#syncSectionEngines'),
     sectionUi: register('#syncSectionUi'),
     sectionHistory: register('#syncSectionHistory'),
     snapshotList: register('#syncSnapshotList'),
@@ -58,7 +57,6 @@ const createDom = () => {
   }
 
   dom.sectionCards.checked = true
-  dom.sectionEngines.checked = true
   dom.sectionUi.checked = true
   dom.sectionHistory.checked = false
 
@@ -225,7 +223,7 @@ describe('settings modal sync actions', () => {
           username: '',
           token: 't',
           autoPush: false,
-          sections: { cards: true, engines: true, ui: true, history: false },
+          sections: { cards: true, ui: true, history: false },
           path: 'config.json'
         }
       }

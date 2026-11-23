@@ -17,7 +17,7 @@ import { createCardGrid } from './card-grid.js'
 import { createLinkCardController } from './link-card-controller.js'
 import { applyTheme, getConfigTheme } from './theme.js'
 import { initThemeController } from './theme-controller.js'
-import { openTabs, openTabsInNewActive } from './tabs-ops.js'
+import { openTabsInNewActive } from './tabs-ops.js'
 
 const LAST_SYNC_AT_KEY = 'chromeHomeLastSyncAt'
 
@@ -282,7 +282,6 @@ const anniversaryCard = createAnniversaryCardController({
   cards: cardRepository
 })
 
-/** 搜索与历史控制器：引擎选择、发起搜索、历史侧栏都在 search-controller 内完成。 */
 /** 卡片浮层：菜单、确认、新增选择器与组件列表（放在各域控制器之后创建：domains 需要真实的控制器实例）。 */
 const cardUi = createCardUi({
   getCardById,
@@ -291,6 +290,7 @@ const cardUi = createCardUi({
   domains: { link: linkCard, weather: weatherCard, hot: hotCard, stock: stockCard, metals: metalsCard, anniversary: anniversaryCard }
 })
 
+/** 搜索与历史控制器负责提交 Chrome 默认搜索和展示历史。 */
 const searchController = createSearchController({
   getConfig: () => state.config,
   applyConfig: (next) => {
@@ -298,16 +298,8 @@ const searchController = createSearchController({
   },
   saveConfig,
   send,
-  // 搜索结果直接本地开标签页：首个复用当前标签页，其余后台打开（与后台分支语义一致）。
-  openTabs: async (urls) => {
-    try {
-      await openTabs(chrome, urls, { preferCurrentTab: true })
-    } catch (error) {
-      setError(error?.message || '打开标签页失败')
-    }
-  },
-  setError,
-  afterConfigChange: () => autoPushScheduler.schedule()
+  chromeApi: chrome,
+  setError
 })
 
 /** 自动推送调度：配置变更后延迟推送，页面只提供状态提示与收尾。 */
@@ -369,7 +361,6 @@ const main = async () => {
     getSaveErrorText: () => getDict().theme_save_error
   })
   applyLanguage()
-  searchController.renderEngines()
   searchController.renderHistory()
   cardGrid.initDrag()
   cardGrid.render()
@@ -393,7 +384,6 @@ const main = async () => {
     onRemoteConfigApplied: () => {
       themeController.applyCurrent()
       applyLanguage()
-      searchController.renderEngines()
       searchController.renderHistory()
       cardGrid.render()
     },
@@ -414,7 +404,6 @@ const main = async () => {
       applyConfig: (config) => {
         state.config = config
         applyLanguage()
-        searchController.renderEngines()
         searchController.renderHistory()
         cardGrid.render()
       }

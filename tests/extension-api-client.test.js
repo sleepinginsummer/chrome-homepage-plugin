@@ -33,7 +33,7 @@ describe('extension api client timeout policy', () => {
     const res = await pending
 
     expect(res.ok).toBe(true)
-    expect(res.data.engines.length).toBeGreaterThan(0)
+    expect(res.data.searchHistory).toEqual([])
     // 重要断言：本地读写类消息超时后不再重试，否则用户要多等一整个超时窗口。
     expect(chromeApi.runtime.sendMessage).toHaveBeenCalledTimes(1)
   })
@@ -42,7 +42,7 @@ describe('extension api client timeout policy', () => {
     const chromeApi = createSilentSendChrome()
     const client = createExtensionApiClient({ chromeApi, timeoutMs: 100 })
 
-    const pending = client.send({ type: 'openTabs' })
+    const pending = client.send({ type: 'openTabsInNewActive' })
     await vi.advanceTimersByTimeAsync(100 + 50 + 100 + 50)
     await pending
 

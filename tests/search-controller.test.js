@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computeSearchUrls, createSearchController } from '../search-controller.js'
-
-const ENGINES = [
-  { name: 'GOOGLE', baseUrl: 'https://google.test/?q=' },
-  { name: 'BING', baseUrl: 'https://bing.test/?q=' },
-  { name: 'BAIDU', baseUrl: 'https://baidu.test/s?wd=' }
-]
+import { createSearchController } from '../search-controller.js'
 
 const createFakeElement = (tag = 'div') => {
   const listeners = new Map()
@@ -44,7 +38,6 @@ const createFakeElement = (tag = 'div') => {
  */
 const createDom = () => {
   const elements = new Map([
-    ['#engineSelection', createFakeElement()],
     ['#historyItems', createFakeElement()],
     ['#historySidebar', createFakeElement()],
     ['#historyFooter', createFakeElement()],
@@ -71,18 +64,19 @@ const createDom = () => {
   }
 }
 
-const createHarness = ({ config = {}, openResult = { ok: true }, saveError = null, openTabs = null } = {}) => {
+const createHarness = ({ config = {}, saveError = null } = {}) => {
   const dom = createDom()
   const errors = []
   const persisted = []
-  let current = { engines: ENGINES, selectedEngines: ['GOOGLE', 'BING'], searchHistory: [], ...config }
+  let current = { searchHistory: [], ...config }
+  const query = vi.fn(async () => {})
 
   const send = vi.fn(async (message) => {
     if (message.type === 'addSearchHistory') {
       current = { ...current, searchHistory: [message.keyword, ...current.searchHistory] }
       return { ok: true, data: current }
     }
-    return openResult
+    throw new Error(`Unexpected message ${message.type}`)
   })
 
   const controller = createSearchController({
@@ -96,65 +90,14 @@ const createHarness = ({ config = {}, openResult = { ok: true }, saveError = nul
       current = { ...current, ...patch }
     }),
     send,
-    ...(openTabs ? { openTabs } : {}),
+    chromeApi: { search: { query } },
     setError: (message) => errors.push(message),
-    afterConfigChange: vi.fn(),
     root: dom.root
   })
 
-  return { controller, dom, send, errors, persisted, getConfig: () => current }
+  return { controller, dom, send, query, errors, persisted }
 }
 
-describe('computeSearchUrls', () => {
-  it('keeps engine order and encodes the keyword', () => {
-    expect(computeSearchUrls(ENGINES, 'a b', ['BAIDU', 'GOOGLE'])).toEqual([
-      'https://google.test/?q=a%20b',
-      'https://baidu.test/s?wd=a%20b'
-    ])
-  })
-
-  it('returns an empty list without selection or engines', () => {
-    expect(computeSearchUrls(ENGINES, 'x', [])).toEqual([])
-    expect(computeSearchUrls(undefined, 'x', ['GOOGLE'])).toEqual([])
-  })
-})
-
-describe('search controller engines', () => {
-  beforeEach(() => {
-    vi.stubGlobal('requestAnimationFrame', vi.fn())
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('renders one checkbox per engine and marks the selected ones', () => {
-    const { controller, dom } = createHarness()
-
-    controller.renderEngines()
-
-    const container = dom.elements.get('#engineSelection')
-    expect(container.children).toHaveLength(3)
-
-    const [google, , baidu] = container.children
-    expect(google.children[0]).toMatchObject({ type: 'checkbox', value: 'GOOGLE', checked: true })
-    expect(google.children[2].textContent).toBe('GOOGLE')
-    expect(baidu.children[0].checked).toBe(false)
-  })
-
-  it('persists the engine selection and schedules auto push', async () => {
-    const { controller, dom, persisted } = createHarness()
-    controller.renderEngines()
-
-    const [google] = dom.elements.get('#engineSelection').children
-    const input = google.children[0]
-    input.checked = false
-    // 监听挂在 input 上，不是 label。
-    await input.fire('change')
-
-    expect(persisted).toEqual([{ selectedEngines: ['BING'] }])
-  })
-})
 
 describe('search controller history', () => {
   beforeEach(() => {
@@ -187,14 +130,15 @@ describe('search controller history', () => {
   })
 
   it('searches from a history item without adding it again', async () => {
-    const { controller, dom, send } = createHarness({ config: { searchHistory: ['天气'] } })
+    const { controller, dom, send, query } = createHarness({ config: { searchHistory: ['天气'] } })
     controller.renderHistory()
 
     const [item] = dom.elements.get('#historyItems').children
     await item.fire('click')
 
     expect(dom.elements.get('#keywordInput').value).toBe('天气')
-    expect(send.mock.calls.map(([message]) => message.type)).toEqual(['openTabs'])
+    expect(send).not.toHaveBeenCalled()
+    expect(query.mock.calls).toEqual([[{ text: '天气', disposition: 'CURRENT_TAB' }]])
   })
 
   it('clears history from the footer button', async () => {
@@ -238,30 +182,21 @@ describe('search controller form', () => {
     vi.unstubAllGlobals()
   })
 
-  it('adds to history before opening tabs on submit', async () => {
-    const { controller, dom, send } = createHarness()
+  it('submits one Chrome default search even when the backup contains custom engines', async () => {
+    const { controller, dom, send, query } = createHarness({
+      config: {
+        engines: [{ name: 'CUSTOM', baseUrl: 'https://example.com/?q=' }],
+        selectedEngines: []
+      }
+    })
     controller.bindSearchForm()
     dom.elements.get('#keywordInput').value = '关键词'
 
     await dom.elements.get('#searchForm').fire('submit')
 
-    expect(send.mock.calls.map(([message]) => message.type)).toEqual(['addSearchHistory', 'openTabs'])
+    expect(send.mock.calls).toEqual([[{ type: 'addSearchHistory', keyword: '关键词' }]])
+    expect(query.mock.calls).toEqual([[{ text: '关键词', disposition: 'CURRENT_TAB' }]])
   })
-
-  it('opens results locally when a local opener is injected', async () => {
-    const localOpenTabs = vi.fn(async () => {})
-    const { controller, dom, send } = createHarness({ openTabs: localOpenTabs })
-    controller.bindSearchForm()
-    dom.elements.get('#keywordInput').value = '关键词'
-
-    await dom.elements.get('#searchForm').fire('submit')
-
-    // 本地打开一次，且不再发 openTabs 消息（避免等 service worker 超时）
-    expect(localOpenTabs).toHaveBeenCalledTimes(1)
-    expect(localOpenTabs.mock.calls[0][0]).toHaveLength(2)
-    expect(send.mock.calls.map(([message]) => message.type)).toEqual(['addSearchHistory'])
-  })
-
   it('clears the input on Escape', () => {
     const { controller, dom, errors } = createHarness()
     controller.bindSearchForm()

@@ -182,12 +182,7 @@ const runChecks = async () => {
   check('搜索表单与输入框已渲染', await evaluate(`Boolean(document.querySelector('#keywordInput') && document.querySelector('#searchForm'))`))
   check('默认主题为 cyber-dark', (await evaluate('document.documentElement.dataset.theme')) === 'cyber-dark')
 
-  const engines = await evaluate(`(() => {
-    const inputs = [...document.querySelectorAll('#engineSelection .engine-checkbox input')]
-    return { total: inputs.length, checked: inputs.filter((input) => input.checked).map((input) => input.value) }
-  })()`)
-  check('引擎选择器渲染出全部引擎', engines.total === 5, JSON.stringify(engines))
-  check('默认勾选 GOOGLE/BING/BAIDU', JSON.stringify(engines.checked) === JSON.stringify(['GOOGLE', 'BING', 'BAIDU']), JSON.stringify(engines.checked))
+  check('提供 Chrome 默认搜索且没有引擎选择器', await evaluate(`typeof chrome.search?.query === 'function' && !document.querySelector('#engineSelection')`))
   check('首屏无 JS 异常', page.errors().length === 0, JSON.stringify(page.errors()).slice(0, 300))
 
   // 2) 六类卡片渲染
@@ -416,6 +411,35 @@ const runChecks = async () => {
 
   // 10) 收尾：清掉冒烟写入的数据
   await evaluate(`chrome.runtime.sendMessage({ type: 'setConfig', data: { cards: [], searchHistory: [], ui: { language: 'zh', theme: 'cyber-dark' } } })`)
+
+  // 核对原标签页发起的搜索请求，避免第三方搜索页的重定向或验证页影响测试。
+  const searchTerm = 'smart-home-tab-smoke-query'
+  await page.send('Network.enable')
+  const searchRequest = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      page.ws.removeEventListener('message', onRequest)
+      reject(new Error('搜索表单没有触发当前标签页的结果请求'))
+    }, HEARTBEAT_MS)
+    const onRequest = (event) => {
+      const message = JSON.parse(event.data)
+      if (message.method !== 'Network.requestWillBeSent' || message.params.type !== 'Document') return
+      const url = new URL(message.params.request.url)
+      if (!['http:', 'https:'].includes(url.protocol)) return
+      if (![...url.searchParams.values(), ...url.pathname.split('/')].includes(searchTerm)) return
+      page.ws.removeEventListener('message', onRequest)
+      clearTimeout(timeout)
+      resolve(url)
+    }
+    page.ws.addEventListener('message', onRequest)
+  })
+  const [, searchUrl] = await Promise.all([
+    evaluate(`(() => {
+      document.querySelector('#keywordInput').value = ${JSON.stringify(searchTerm)}
+      document.querySelector('#searchForm').requestSubmit()
+    })()`),
+    searchRequest
+  ])
+  check('搜索表单通过 Chrome 在当前标签页打开结果', true, searchUrl.origin + searchUrl.pathname)
   page.close()
 }
 

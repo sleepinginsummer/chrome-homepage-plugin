@@ -47,7 +47,6 @@ const createDocument = () => {
   doc.token = doc.register('syncToken')
   doc.autoPush = doc.register('syncAutoPush')
   doc.sectionCards = doc.register('syncSectionCards', { checked: true })
-  doc.sectionEngines = doc.register('syncSectionEngines', { checked: true })
   doc.sectionUi = doc.register('syncSectionUi', { checked: true })
   doc.sectionHistory = doc.register('syncSectionHistory', { checked: false })
 
@@ -108,7 +107,7 @@ describe('sync form', () => {
       gistId: 'abc',
       token: 't',
       autoPush: true,
-      sections: { cards: true, engines: true, ui: true, history: true }
+      sections: { cards: true, ui: true, history: true }
     })
   })
 
