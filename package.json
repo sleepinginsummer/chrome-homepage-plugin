@@ -8,9 +8,11 @@
     "package": "node scripts/package.mjs",
     "smoke:install": "node scripts/install-chrome-for-testing.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "publish:webstore": "node scripts/publish-webstore.mjs"
+    "publish:webstore": "node scripts/publish-webstore.mjs",
+    "e2e": "node scripts/e2e-playwright.mjs"
   },
   "devDependencies": {
+    "playwright": "^1.65.2",
     "vitest": "^1.6.0"
   }
 }
