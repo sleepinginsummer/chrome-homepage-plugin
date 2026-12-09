@@ -3524,3 +3524,19 @@ html[data-theme='neo-brutalism'] .card-skeleton::after {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * 首屏「加载中」文案延迟出现。
+ * 有历史数据时，旧值通常在几毫秒内就替换掉这段文案，延迟 320ms 显示可以完全避免
+ * 「先闪一下加载中、再出现内容」；真的没缓存时用户才看到加载提示。
+ */
+.deferred-loading {
+  opacity: 0;
+  animation: deferred-loading-in 0s linear 320ms forwards;
+}
+
+@keyframes deferred-loading-in {
+  to {
+    opacity: 1;
+  }
+}

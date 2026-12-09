@@ -88,7 +88,7 @@ export const renderWeatherCardHtml = (card, text) => `
       <div class="card-head-time" data-weather-updated-at></div>
     </div>
     <div class="weather-content" data-weather-content>
-      <div class="weather-empty">${escapeHtml(text.loading)}</div>
+      <div class="weather-empty deferred-loading">${escapeHtml(text.loading)}</div>
     </div>
   </div>
 `

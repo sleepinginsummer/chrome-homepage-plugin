@@ -116,6 +116,8 @@ describe('hot card controller', () => {
     expect(html).toContain('&lt;知乎&gt;')
     expect(html).not.toContain('<知乎>')
     expect(html).toContain('加载中...')
+    // 同上：加载文案延迟出现，避免有缓存时先闪「加载中」。
+    expect(html).toContain('deferred-loading')
   })
 
   it('loads by source on mount and renders the ranked list', async () => {

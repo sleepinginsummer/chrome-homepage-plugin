@@ -121,7 +121,7 @@ export const createHotCardController = ({
         </button>
       </div>
       <div class="hot-list" data-hot-list>
-        <div class="hot-empty">加载中...</div>
+        <div class="hot-empty deferred-loading">加载中...</div>
       </div>
     </div>
   `
@@ -164,23 +164,29 @@ export const createHotCardController = ({
   }
 
   /**
+   * 把上次的榜单画出来（每个卡片元素只做一次）。
+   *
+   * 注意：必须在挂载时立刻调用，不能等 runWhenIdle——页面在首屏阶段很难进入空闲态，
+   * 空闲回调会拖到 200ms 超时，用户就会先看到「加载中」再看到内容。
+   */
+  const paintStale = (card, { cardEl, renderToken }) => paintStaleOnce(
+    cardEl,
+    'hotStalePainted',
+    () => client.peekStale(getSourceTitle(card)),
+    (entry) => {
+      const staleItems = Array.isArray(entry) ? entry : entry?.data
+      const clock = formatClock(entry?.ts)
+      if (cardEl) lastGoodState.set(cardEl, { items: staleItems, clock })
+      updateCardDom({ cardEl, renderToken, items: staleItems, headTimeText: clock })
+    }
+  )
+
+  /**
    * 拉取并写入卡片 DOM；失败时写入错误态，卡片本身保留。
    */
   const load = async (card, { cardEl, renderToken, forceRefresh = false }) => {
-    // 首帧先画上次热搜，网络结果回来再覆盖。
-    if (!forceRefresh) {
-      await paintStaleOnce(
-        cardEl,
-        'hotStalePainted',
-        () => client.peekStale(getSourceTitle(card)),
-        (entry) => {
-          const staleItems = Array.isArray(entry) ? entry : entry?.data
-          const clock = formatClock(entry?.ts)
-          if (cardEl) lastGoodState.set(cardEl, { items: staleItems, clock })
-          updateCardDom({ cardEl, renderToken, items: staleItems, headTimeText: clock })
-        }
-      )
-    }
+    // 手动刷新不读旧值；正常挂载时 initialize 已经画过了，这里是幂等的第二道保险。
+    if (!forceRefresh) await paintStale(card, { cardEl, renderToken })
 
     try {
       // fallbackToStale 关掉：失败要能被这里接住并标记「更新失败」，
@@ -213,6 +219,8 @@ export const createHotCardController = ({
   const initialize = (card, cardEl) => {
     const renderToken = crypto.randomUUID()
     cardEl.dataset[RENDER_TOKEN_KEY] = renderToken
+    // 历史数据挂载即画（一次存储读取，几毫秒），只有网络请求延后到空闲时。
+    void paintStale(card, { cardEl, renderToken })
     void runWhenIdle(() => load(card, { cardEl, renderToken }), INITIAL_LOAD_DELAY_MS)
   }
 

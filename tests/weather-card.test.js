@@ -43,6 +43,7 @@ describe('weather card', () => {
 
   it('转义天气卡片标题且不创建手写粒子层', () => {
     const html = renderWeatherCardHtml({ title: '<南京天气>' }, { title: '天气', refresh: '刷新', loading: '加载中' })
+    expect(html).toContain('deferred-loading')
     expect(html).toContain('&lt;南京天气&gt;')
     expect(html).not.toContain('<南京天气>')
     expect(html).not.toContain('weather-effect')

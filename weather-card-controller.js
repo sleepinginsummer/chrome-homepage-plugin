@@ -66,18 +66,8 @@ export const createWeatherCardController = ({
    */
   const load = async (card, { cardEl, renderToken, forceRefresh = false }) => {
     const text = getText()
-    // 首帧先画上次天气（持久缓存 30 分钟），网络结果回来再覆盖。
-    if (!forceRefresh) {
-      await paintStaleOnce(
-        cardEl,
-        'weatherStalePainted',
-        () => client.peekStale(getCity(card)).then((entry) => entry?.data ?? null),
-        (stale) => {
-          if (cardEl) lastGoodData.set(cardEl, stale)
-          updateWeatherCardDom({ cardEl, renderToken, data: stale, text })
-        }
-      )
-    }
+    // 手动刷新不读旧值；正常挂载时 initialize 已经画过了，这里是幂等的第二道保险。
+    if (!forceRefresh) await paintStale(card, { cardEl, renderToken })
 
     try {
       // 同上：旧值由控制器保留并标注，客户端不静默吞掉错误。
@@ -97,6 +87,22 @@ export const createWeatherCardController = ({
 
   const renderHtml = (card) => renderWeatherCardHtml(card, getText())
 
+  /**
+   * 把上次的天气画出来（每个卡片元素只做一次）。
+   *
+   * 必须在挂载时立刻调用，不能等 runWhenIdle——首屏阶段页面很难进入空闲态，
+   * 空闲回调会拖到 200ms 超时，用户就会先看到「加载中」再看到内容。
+   */
+  const paintStale = (card, { cardEl, renderToken }) => paintStaleOnce(
+    cardEl,
+    'weatherStalePainted',
+    () => client.peekStale(getCity(card)).then((entry) => entry?.data ?? null),
+    (stale) => {
+      if (cardEl) lastGoodData.set(cardEl, stale)
+      updateWeatherCardDom({ cardEl, renderToken, data: stale, text: getText() })
+    }
+  )
+
   // 每张卡最近一次成功渲染的天气：刷新失败时用它保底。
   const lastGoodData = new WeakMap()
 
@@ -106,6 +112,8 @@ export const createWeatherCardController = ({
   const initialize = (card, cardEl) => {
     const renderToken = crypto.randomUUID()
     cardEl.dataset[RENDER_TOKEN_KEY] = renderToken
+    // 历史数据挂载即画（一次存储读取，几毫秒），只有网络请求延后到空闲时。
+    void paintStale(card, { cardEl, renderToken })
     void runWhenIdle(() => load(card, { cardEl, renderToken }), INITIAL_LOAD_DELAY_MS)
   }
 
