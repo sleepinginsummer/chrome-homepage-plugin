@@ -221,17 +221,15 @@ body {
   flex: 1;
   display: flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  /* 常亮：聚焦样式直接作为常态。
+     页面加载后 JS 才会 focus 输入框，若点亮放在 :focus-within，
+     配合 transition 就会先暗后亮地闪一下；这里让它始终点亮。 */
+  background: rgba(0, 242, 255, 0.02);
+  border: 1px solid #00f2ff;
+  box-shadow: 0 0 20px rgba(0, 242, 255, 0.15);
   border-radius: 4px;
   padding: 0 16px;
   transition: all 0.3s ease;
-}
-
-.input-wrapper:focus-within {
-  border-color: #00f2ff;
-  box-shadow: 0 0 20px rgba(0, 242, 255, 0.15);
-  background: rgba(0, 242, 255, 0.02);
 }
 
 .icon {
@@ -2412,15 +2410,10 @@ html[data-theme='neo-brutalism'] .input-wrapper {
   border-radius: 4px;
   background: var(--brutal-surface);
   box-shadow: var(--brutal-shadow-control);
-  transition: transform 180ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 180ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-
-html[data-theme='neo-brutalism'] .input-wrapper:focus-within {
-  border-color: var(--brutal-ink);
-  background: var(--brutal-surface-hover);
-  box-shadow: var(--brutal-shadow-control);
+  /* 常亮：外圈描边不再等聚焦才加，避免加载后自动聚焦时"跳"出一圈。 */
   outline: 3px solid var(--brutal-ink);
   outline-offset: 3px;
+  transition: transform 180ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 180ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 html[data-theme='neo-brutalism'] .icon {
