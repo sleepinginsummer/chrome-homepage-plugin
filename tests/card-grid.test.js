@@ -19,6 +19,13 @@ const createElement = (tag = 'div') => {
     addEventListener: (type, listener) => listeners.set(type, listener),
     fire: (type, event = {}) => listeners.get(type)?.({ preventDefault: vi.fn(), target: el, ...event })
   }
+  // 最小 classList 替身：只为断言占位层的淡出类是否被加上。
+  el.classList = {
+    add: (cls) => {
+      if (!el.classList.contains(cls)) el.className = `${el.className} ${cls}`.trim()
+    },
+    contains: (cls) => el.className.split(/\s+/).includes(cls)
+  }
   return el
 }
 
@@ -47,7 +54,11 @@ const createHarness = ({ seedCards = [], registry, ...overrides } = {}) => {
     onAddCard: overrides.onAddCard ?? vi.fn(),
     onDragError: overrides.onDragError ?? vi.fn(),
     root: {
-      querySelector: (selector) => (selector === '#cardsGrid' ? container : null),
+      querySelector: (selector) => {
+        if (selector === '#cardsGrid') return container
+        if (selector === '#cardsPlaceholder') return overrides.placeholder ?? null
+        return null
+      },
       createElement
     },
     createDragController: (options) => {
@@ -340,5 +351,67 @@ describe('card grid polling visibility', () => {
     expect(loadData).toHaveBeenCalledTimes(2) // 回到前台后补拉并恢复轮询
     await vi.advanceTimersByTimeAsync(1000)
     expect(loadData).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('card grid entrance animation', () => {
+  it('marks first render with cards-enter and removes the class after the TTL', () => {
+    vi.useFakeTimers()
+    try {
+      const { grid, container } = createHarness({ seedCards: [LINK_CARD] })
+      grid.render()
+      expect(container.className).toContain('cards-enter')
+      vi.advanceTimersByTime(900)
+      expect(container.className).not.toContain('cards-enter')
+      // 后续重渲染不应再整体重放入场动画。
+      grid.render()
+      expect(container.className).not.toContain('cards-enter')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not mark entrance when there are no cards', () => {
+    const { grid, container } = createHarness({ seedCards: [] })
+    grid.render()
+    expect(container.className).not.toContain('cards-enter')
+  })
+})
+
+
+describe('card grid placeholder crossfade', () => {
+  it('fades the placeholder out on render and removes it after the transition', () => {
+    vi.useFakeTimers()
+    try {
+      const placeholder = createElement()
+      placeholder.remove = vi.fn()
+      const { grid } = createHarness({ seedCards: [LINK_CARD], placeholder })
+
+      grid.render()
+      // 淡出类必须立刻加上：占位层还在原地覆盖网格，真实卡片同时在淡入。
+      expect(placeholder.classList.contains('is-hidden')).toBe(true)
+      expect(placeholder.remove).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(300)
+      expect(placeholder.remove).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hides the placeholder even when no cards are configured', () => {
+    const placeholder = createElement()
+    placeholder.remove = vi.fn()
+    const { grid } = createHarness({ seedCards: [], placeholder })
+
+    grid.render()
+    expect(placeholder.classList.contains('is-hidden')).toBe(true)
+  })
+
+  it('does nothing when the page has no placeholder element', () => {
+    const { grid, container } = createHarness({ seedCards: [LINK_CARD] })
+    expect(() => grid.render()).not.toThrow()
+    // 卡片 + 末尾的「添加」按钮
+    expect(container.children).toHaveLength(2)
   })
 })

@@ -20,6 +20,19 @@ const INITIAL_LOAD_DELAY_MS = 800
 const DEFAULT_SOURCE = '知乎'
 const MAX_ITEMS = 50
 
+/** 已播放过「内容浮现」动画的容器：每个元素只播一次，周期刷新不再闪动。 */
+const fadedContainers = new WeakSet()
+
+const fadeInContentOnce = (el) => {
+  if (!el || fadedContainers.has(el)) return
+  fadedContainers.add(el)
+  // 测试环境可能传入没有 classList 的最小假元素，做防御。
+  if (!el.classList) return
+  el.classList.add('data-fade-in')
+  // 只播一次：动画结束后摘掉标记类，之后周期刷新替换子节点就不会再浮现。
+  el.addEventListener?.('animationend', () => el.classList.remove('data-fade-in'), { once: true })
+}
+
 /** 热搜来源白名单，弹窗下拉与新增/编辑校验共用。 */
 const HOT_SOURCES = [
   '哔哩哔哩',
@@ -116,6 +129,7 @@ export const createHotCardController = ({
       return
     }
 
+    fadeInContentOnce(listEl)
     listEl.innerHTML = items
       .slice(0, MAX_ITEMS)
       .map(

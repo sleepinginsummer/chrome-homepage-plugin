@@ -34,7 +34,7 @@
             </div>
           </header>
 
-          <p class="hint" data-i18n="hint">Uses your default search engine in Chrome.</p>
+          <p class="hint" data-i18n="hint">使用 Chrome 默认搜索引擎</p>
 
           <div class="search-block">
           <form class="search-form" id="searchForm">
@@ -51,7 +51,7 @@
                   id="keywordInput"
                   class="search-input"
                   type="text"
-                  placeholder="Enter keyword to search..."
+                  placeholder="输入关键词开始搜索..."
                   data-i18n-placeholder="search_placeholder"
                   autocomplete="off"
                 />
@@ -80,7 +80,15 @@
             <div class="cards-actions"></div>
           </div>
 
-          <div class="cards-grid" id="cardsGrid"></div>
+          <div class="cards-body">
+            <!-- 静态占位骨架：浮在网格上方不参与排版，配置到达后交叉淡出；样式见 newtab.css .card-skeleton -->
+            <div class="cards-placeholder" id="cardsPlaceholder" aria-hidden="true">
+              <div class="card-skeleton"><span class="card-skeleton-icon"></span><span class="card-skeleton-bar"></span></div>
+              <div class="card-skeleton"><span class="card-skeleton-icon"></span><span class="card-skeleton-bar"></span></div>
+              <div class="card-skeleton"><span class="card-skeleton-icon"></span><span class="card-skeleton-bar"></span></div>
+            </div>
+            <div class="cards-grid" id="cardsGrid"></div>
+          </div>
         </section>
       </div>
 
@@ -91,7 +99,7 @@
           <div class="history-padding"></div>
         </div>
         <div class="history-footer" id="historyFooter" hidden>
-          <button class="clear-all-btn" id="clearHistoryBtn" type="button" data-i18n="clear_history">Clear History</button>
+          <button class="clear-all-btn" id="clearHistoryBtn" type="button" data-i18n="clear_history">清空历史</button>
         </div>
       </aside>
 
@@ -237,7 +245,7 @@
             <section class="settings-panel" id="settingsPanelLanguage" role="tabpanel" aria-labelledby="settingsTabLanguage" hidden>
               <div class="settings-grid">
                 <label class="field field-full">
-                  <span class="label" data-i18n="language_label">Language</span>
+                  <span class="label" data-i18n="language_label">语言</span>
                   <select id="languageSelect" class="input">
                     <option value="zh">中文</option>
                     <option value="en">English</option>

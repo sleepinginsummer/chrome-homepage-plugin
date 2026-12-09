@@ -132,3 +132,53 @@ describe('stock editor list', () => {
     expect(html).toContain('data-action="delete"')
   })
 })
+
+describe('stock card dom fade-in', () => {
+  const createFadeCardEl = (token, list) => ({
+    dataset: { stockRenderToken: token },
+    querySelector: (selector) => (selector === LIST_SELECTOR ? list : null)
+  })
+
+  it('adds data-fade-in once when real content arrives', () => {
+    const added = []
+    const list = { innerHTML: '', classList: { add: (cls) => added.push(cls) } }
+    const cardEl = createFadeCardEl('fade-1', list)
+    updateStockCardDom({ cardEl, renderToken: 'fade-1', items: ITEMS, errorText: '', text: TEXT, lang: 'zh' })
+    expect(added).toContain('data-fade-in')
+    // 模拟周期刷新：同一容器再次更新，不应重放浮现动画。
+    updateStockCardDom({ cardEl, renderToken: 'fade-1', items: ITEMS, errorText: '', text: TEXT, lang: 'zh' })
+    expect(added.filter((cls) => cls === 'data-fade-in')).toHaveLength(1)
+  })
+
+  it('does not fade in on error state', () => {
+    const added = []
+    const list = { innerHTML: '', classList: { add: (cls) => added.push(cls) } }
+    const cardEl = createFadeCardEl('fade-2', list)
+    updateStockCardDom({ cardEl, renderToken: 'fade-2', items: [], errorText: '加载失败', text: TEXT, lang: 'zh' })
+    expect(added).not.toContain('data-fade-in')
+  })
+
+  it('removes the fade class after the animation so refreshes stay silent', () => {
+    const added = []
+    const removed = []
+    let onEnd = null
+    const list = {
+      innerHTML: '',
+      classList: { add: (cls) => added.push(cls), remove: (cls) => removed.push(cls) },
+      addEventListener: (type, handler) => {
+        if (type === 'animationend') onEnd = handler
+      }
+    }
+    const cardEl = createFadeCardEl('fade-3', list)
+    updateStockCardDom({ cardEl, renderToken: 'fade-3', items: ITEMS, errorText: '', text: TEXT, lang: 'zh' })
+
+    expect(added).toContain('data-fade-in')
+    expect(onEnd).toBeTypeOf('function')
+    onEnd()
+
+    // 摘掉类之后，下一轮刷新不会重放浮现动画。
+    expect(removed).toEqual(['data-fade-in'])
+    updateStockCardDom({ cardEl, renderToken: 'fade-3', items: ITEMS, errorText: '', text: TEXT, lang: 'zh' })
+    expect(added.filter((cls) => cls === 'data-fade-in')).toHaveLength(1)
+  })
+})

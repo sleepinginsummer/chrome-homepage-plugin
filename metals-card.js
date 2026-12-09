@@ -15,6 +15,19 @@ const escapeHtml = (raw) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 
+/** 已播放过「内容浮现」动画的容器：每个元素只播一次，周期刷新不再闪动。 */
+const fadedContainers = new WeakSet()
+
+const fadeInContentOnce = (el) => {
+  if (!el || fadedContainers.has(el)) return
+  fadedContainers.add(el)
+  // 测试环境可能传入没有 classList 的最小假元素，做防御。
+  if (!el.classList) return
+  el.classList.add('data-fade-in')
+  // 只播一次：动画结束后摘掉标记类，之后周期刷新替换子节点就不会再浮现。
+  el.addEventListener?.('animationend', () => el.classList.remove('data-fade-in'), { once: true })
+}
+
 /**
  * 按普通数值格式化价格，避免给页面抓取值附带额外货币符号。
  *
@@ -118,6 +131,7 @@ export const updateMetalsCardDom = ({ cardEl, renderToken, items, errorText, tex
   const latestTimeText = items.map((item) => item?.timeText).find(Boolean)
   if (updatedAtEl) updatedAtEl.textContent = formatUpdateTime(latestTimeText, lang)
 
+  fadeInContentOnce(gridEl)
   gridEl.innerHTML = items
     .map((item) => {
       // 标题在渲染时才映射语言，缓存里只存 gold/silver 这类稳定 key。

@@ -6,6 +6,19 @@ const escapeHtml = (value) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;')
 
+/** 已播放过「内容浮现」动画的容器：每个元素只播一次，周期刷新不再闪动。 */
+const fadedContainers = new WeakSet()
+
+const fadeInContentOnce = (el) => {
+  if (!el || fadedContainers.has(el)) return
+  fadedContainers.add(el)
+  // 测试环境可能传入没有 classList 的最小假元素，做防御。
+  if (!el.classList) return
+  el.classList.add('data-fade-in')
+  // 只播一次：动画结束后摘掉标记类，之后周期刷新替换子节点就不会再浮现。
+  el.addEventListener?.('animationend', () => el.classList.remove('data-fade-in'), { once: true })
+}
+
 export const getWeatherKind = (condition) => {
   const text = String(condition || '')
   if (/雷|电/.test(text)) return 'storm'
@@ -110,6 +123,7 @@ export const updateWeatherCardDom = ({ cardEl, renderToken, data, errorText, tex
     `
   }).join('')
 
+  fadeInContentOnce(contentEl)
   contentEl.innerHTML = `
     <div class="weather-current">
       <div class="weather-current-icon">${renderWeatherIcon(current.condition, 'weather-main-icon')}</div>

@@ -183,10 +183,26 @@ export const createCardGrid = ({
   /**
    * 全量重渲染：先清理拖拽、图标加载与轮询，再按当前卡片顺序重建。
    */
+  /** 入场动画类的保留时长：足够覆盖交错浮现，又不会长期压住 hover 过渡。 */
+  const ENTER_CLASS_TTL_MS = 800
+
+  /**
+   * 占位骨架交叉淡出。
+   * 占位层是绝对定位的独立图层，淡出期间真实卡片同时淡入，因此网格区不会出现空白帧（避免整页闪一下）。
+   */
+  const hidePlaceholder = () => {
+    const placeholder = root.querySelector?.('#cardsPlaceholder')
+    if (!placeholder || placeholder.dataset.hiding) return
+    placeholder.dataset.hiding = '1'
+    placeholder.classList?.add('is-hidden')
+    setTimeout(() => placeholder.remove?.(), 220)
+  }
+
   const render = () => {
     dragController?.cancel({ restore: false })
     clearResources()
     clearPolling()
+    hidePlaceholder()
 
     const container = $('#cardsGrid')
     if (!container) return
@@ -204,6 +220,16 @@ export const createCardGrid = ({
     addCard.innerHTML = ADD_CARD_ICON
     addCard.addEventListener('click', () => onAddCard?.())
     container.appendChild(addCard)
+
+    // 入场动画只在首次有卡片渲染时播一次：dataset 打标防重放，TTL 到期移除类，
+    // 之后增删改/同步触发的重渲染不会再整体闪一遍。
+    if (!container.dataset.cardsEntered && cards.list().length > 0) {
+      container.dataset.cardsEntered = '1'
+      container.className = `${container.className} cards-enter`.trim()
+      setTimeout(() => {
+        container.className = container.className.replace(/\bcards-enter\b/, '').trim()
+      }, ENTER_CLASS_TTL_MS)
+    }
   }
 
   /**
