@@ -67,6 +67,9 @@ export const createStockCardController = ({
 
   const renderHtml = (card) => renderStockCardHtml(card, { text: getText(), lang: getLang?.() })
 
+  // 每张卡最近一次成功渲染的行情：刷新失败时用它保底，避免把已有数据换成错误态。
+  const lastGoodItems = new WeakMap()
+
   /**
    * 拉取行情并写入卡片 DOM；无代码或失败时写入对应的空态/错误态。
    */
@@ -81,18 +84,24 @@ export const createStockCardController = ({
 
     // 首帧先把上次行情画出来（新标签页内存缓存为空，只有持久层有值），网络结果回来再覆盖。
     if (!forceRefresh) {
-      await paintStaleOnce(
-        cardEl,
-        'stockStalePainted',
-        () => client.peekStale(card.id, symbols),
-        (staleItems) => updateStockCardDom({ cardEl, renderToken, items: staleItems, text, lang })
-      )
+      await paintStaleOnce(cardEl, 'stockStalePainted', () => client.peekStale(card.id, symbols), (staleItems) => {
+        if (cardEl) lastGoodItems.set(cardEl, staleItems)
+        updateStockCardDom({ cardEl, renderToken, items: staleItems, text, lang })
+      })
     }
 
     try {
       const items = await client.load(card.id, symbols, { forceRefresh })
+      if (cardEl && items?.length) lastGoodItems.set(cardEl, items)
       updateStockCardDom({ cardEl, renderToken, items, text, lang })
-    } catch {
+    } catch (error) {
+      console.warn('[chrome-home] stockCard:refreshFailed', card.id, error?.message || String(error))
+      const lastGood = cardEl ? lastGoodItems.get(cardEl) : null
+      // 手里还有上次行情就保留数据，只在时间后面标「更新失败」；完全没有数据才退回错误态。
+      if (lastGood?.length) {
+        updateStockCardDom({ cardEl, renderToken, items: lastGood, text, lang, refreshFailed: true })
+        return
+      }
       updateStockCardDom({ cardEl, renderToken, items: [], errorText: text.error, text, lang })
     }
   }

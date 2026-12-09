@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getWeatherDriftDuration, getWeatherKind, renderWeatherCardHtml, renderWeatherIcon, updateWeatherCardDom } from '../weather-card.js'
 
 describe('weather card', () => {
@@ -80,5 +80,31 @@ describe('weather card', () => {
     expect(content.innerHTML.match(/<picture /g)).toHaveLength(8)
     expect(content.innerHTML).not.toContain('weather-day-effect')
     expect(content.innerHTML).toContain('25.9')
+  })
+
+  it('刷新失败时保留天气数据，只在时间后面标失败', () => {
+    const content = { innerHTML: '' }
+    const updatedAt = { textContent: '', classList: { toggle: vi.fn(), remove: vi.fn() } }
+    const cardEl = {
+      dataset: { weatherRenderToken: 'token' },
+      style: { setProperty: () => {} },
+      querySelector: (selector) => (selector === '[data-weather-content]' ? content : updatedAt)
+    }
+
+    updateWeatherCardDom({
+      cardEl,
+      renderToken: 'token',
+      data: {
+        updatedAt: '14:25',
+        current: { temperature: '25.9', humidity: '90%', pm25: '29', wind: '东北风2级', windSpeed: '8km/h', condition: '晴' },
+        forecasts: []
+      },
+      text: { updatedAt: '更新于', humidity: '湿度', empty: '暂无数据', error: '失败', refreshFailed: '更新失败' },
+      refreshFailed: true
+    })
+
+    expect(content.innerHTML).toContain('25.9')
+    expect(updatedAt.textContent).toBe('更新于 14:25 · 更新失败')
+    expect(updatedAt.classList.toggle).toHaveBeenCalledWith('is-refresh-failed', true)
   })
 })

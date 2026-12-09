@@ -79,6 +79,7 @@ describe('metals card controller', () => {
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', vi.fn())
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -113,7 +114,7 @@ describe('metals card controller', () => {
     await controller.loadData({ id: 'metals-1', type: 'metals' }, { cardEl: deps.dom.cardEl, renderToken: 'token-1' })
 
     expect(deps.dom.grid.innerHTML).toContain(TEXT.error)
-    expect(console.error).toHaveBeenCalled()
+    expect(console.warn).toHaveBeenCalledWith('[chrome-home] metalsCard:refreshFailed', 'metals-1', 'boom')
   })
 
   it('ignores refresh for other card types and re-renders when the element is gone', async () => {

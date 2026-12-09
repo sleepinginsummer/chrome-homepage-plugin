@@ -54,6 +54,9 @@ export const createMetalsCardController = ({
 
   const renderHtml = (card) => renderMetalsCardHtml(card, { text: getText(), lang: getLang?.() })
 
+  // 每张卡最近一次成功渲染的报价：刷新失败时用它保底。
+  const lastGoodItems = new WeakMap()
+
   /**
    * 拉取报价并写入卡片 DOM；失败时写入错误态，卡片本身保留。
    */
@@ -62,19 +65,23 @@ export const createMetalsCardController = ({
     const lang = getLang?.()
     // 首帧先画上次报价，后台抓取结果回来再覆盖。
     if (!forceRefresh) {
-      await paintStaleOnce(
-        cardEl,
-        'metalsStalePainted',
-        () => client.peekStale(),
-        (staleItems) => updateMetalsCardDom({ cardEl, renderToken, items: staleItems, text, lang })
-      )
+      await paintStaleOnce(cardEl, 'metalsStalePainted', () => client.peekStale(), (staleItems) => {
+        if (cardEl) lastGoodItems.set(cardEl, staleItems)
+        updateMetalsCardDom({ cardEl, renderToken, items: staleItems, text, lang })
+      })
     }
 
     try {
       const items = await client.load(card.id, { forceRefresh })
+      if (cardEl && items?.length) lastGoodItems.set(cardEl, items)
       updateMetalsCardDom({ cardEl, renderToken, items, text, lang })
     } catch (error) {
-      console.error('[chrome-home] metalsCard:loadFailed', error?.message || String(error))
+      console.warn('[chrome-home] metalsCard:refreshFailed', card.id, error?.message || String(error))
+      const lastGood = cardEl ? lastGoodItems.get(cardEl) : null
+      if (lastGood?.length) {
+        updateMetalsCardDom({ cardEl, renderToken, items: lastGood, text, lang, refreshFailed: true })
+        return
+      }
       updateMetalsCardDom({ cardEl, renderToken, items: [], errorText: text.error, text, lang })
     }
   }

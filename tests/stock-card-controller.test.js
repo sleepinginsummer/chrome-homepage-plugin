@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStockCardController } from '../stock-card-controller.js'
 
-const TEXT = { liveLabel: '实时行情', updatedAt: '更新于', loading: '加载中...', empty: '暂无数据', error: '加载失败，点击刷新重试' }
+const TEXT = { liveLabel: '实时行情', updatedAt: '更新于', loading: '加载中...', empty: '暂无数据', error: '加载失败，点击刷新重试', refreshFailed: '更新失败' }
 const CARD_ELEMENT_SELECTOR = '.card[data-card-id="stock-1"]'
 const LIST_SELECTOR = '[data-stock-list]'
 const UPDATED_AT_SELECTOR = '[data-stock-updated-at]'
@@ -43,7 +43,10 @@ const createDom = () => {
 
   // 卡片元素：内部只要行情列表区与更新时间节点。
   const contentList = { innerHTML: '' }
-  const contentUpdatedAt = { textContent: '' }
+  const contentUpdatedAt = {
+    textContent: '',
+    classList: { toggle: vi.fn(), remove: vi.fn() }
+  }
   dom.cardEl = {
     dataset: {},
     querySelector: (selector) => (selector === LIST_SELECTOR ? contentList : selector === UPDATED_AT_SELECTOR ? contentUpdatedAt : null)
@@ -103,6 +106,7 @@ const createHarness = ({ seedCards = [], ...overrides } = {}) => {
 describe('stock card controller', () => {
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', vi.fn())
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -138,10 +142,24 @@ describe('stock card controller', () => {
     expect(deps.load).toHaveBeenCalledWith('stock-1', ['600000'], { forceRefresh: false })
     expect(deps.dom.cardList.innerHTML).toContain('ACME')
 
+    // 刷新失败但手里有上次行情：保留数据，不退回错误态。
     deps.load.mockRejectedValueOnce(new Error('boom'))
     await controller.loadData(card, { cardEl: deps.dom.cardEl, renderToken: 'token-1' })
 
+    expect(deps.dom.cardList.innerHTML).toContain('ACME')
+    expect(deps.dom.cardList.innerHTML).not.toContain(TEXT.error)
+    expect(deps.dom.cardUpdatedAt.textContent).toContain(TEXT.refreshFailed)
+  })
+
+  it('writes the error state when the very first request fails', async () => {
+    const { controller, deps } = createHarness({ load: vi.fn(async () => { throw new Error('boom') }) })
+    const card = { id: 'stock-1', type: 'stock', symbols: ['600000'] }
+    deps.dom.cardEl.dataset.stockRenderToken = 'token-1'
+
+    await controller.loadData(card, { cardEl: deps.dom.cardEl, renderToken: 'token-1' })
+
     expect(deps.dom.cardList.innerHTML).toContain(TEXT.error)
+    expect(console.warn).toHaveBeenCalledWith('[chrome-home] stockCard:refreshFailed', 'stock-1', 'boom')
   })
 
   it('paints the last known quotes before the fresh request resolves', async () => {

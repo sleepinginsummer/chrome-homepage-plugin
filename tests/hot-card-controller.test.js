@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createHotCardController } from '../hot-card-controller.js'
 
 const LIST_SELECTOR = '[data-hot-list]'
+const HEAD_TIME_SELECTOR = '[data-hot-updated-at]'
 
 const ITEMS = [
   { title: '一号热搜', link: 'https://example.com/1' },
@@ -39,9 +40,19 @@ const createDom = () => {
     cancelBtn: createEl('#hotCancelBtn'),
     list: createEl(LIST_SELECTOR)
   }
+  // 卡头时间位：控制器会用 classList.toggle 标记刷新失败。
+  dom.headTime = createEl(HEAD_TIME_SELECTOR)
+  dom.headTime.classList = { toggle: vi.fn() }
   dom.querySelector = vi.fn((selector) => elements.get(selector) || null)
   // 卡片元素内部的列表区，供控制器写入热搜条目；同时注册到元素表供刷新时按选择器取回。
-  dom.cardEl = { dataset: {}, querySelector: (selector) => (selector === LIST_SELECTOR ? dom.list : null) }
+  dom.cardEl = {
+    dataset: {},
+    querySelector: (selector) => {
+      if (selector === LIST_SELECTOR) return dom.list
+      if (selector === HEAD_TIME_SELECTOR) return dom.headTime
+      return null
+    }
+  }
   elements.set('.card[data-card-id="hot-1"]', dom.cardEl)
 
   return dom
@@ -62,6 +73,7 @@ const createHarness = (overrides = {}) => {
     openUrl: vi.fn(async () => {}),
     closeOverlays: vi.fn(),
     load: vi.fn(async () => ITEMS),
+    peekStale: vi.fn(async () => null),
     invalidate: vi.fn(async () => {}),
     ...overrides
   }
@@ -74,7 +86,7 @@ const createHarness = (overrides = {}) => {
     },
     openUrl: deps.openUrl,
     closeOverlays: deps.closeOverlays,
-    client: { load: deps.load, invalidate: deps.invalidate },
+    client: { load: deps.load, peekStale: deps.peekStale, invalidate: deps.invalidate },
     root: { querySelector: dom.querySelector },
     cards: {
       list: deps.list,
@@ -112,7 +124,7 @@ describe('hot card controller', () => {
     controller.initialize({ sourceTitle: '知乎' }, deps.dom.cardEl)
     await scheduledTask()
 
-    expect(deps.load).toHaveBeenCalledWith('知乎', { forceRefresh: false })
+    expect(deps.load).toHaveBeenCalledWith('知乎', { forceRefresh: false, fallbackToStale: false })
     expect(deps.dom.list.innerHTML).toContain('一号热搜')
     expect(deps.dom.list.innerHTML).toContain('hot-rank-2')
     expect(deps.dom.list.innerHTML).toContain('https://example.com/2')
@@ -124,7 +136,7 @@ describe('hot card controller', () => {
     controller.initialize({ title: '' }, deps.dom.cardEl)
     await scheduledTask()
 
-    expect(deps.load).toHaveBeenCalledWith('知乎', { forceRefresh: false })
+    expect(deps.load).toHaveBeenCalledWith('知乎', { forceRefresh: false, fallbackToStale: false })
   })
 
   it('shows the error state when the request fails', async () => {
@@ -173,7 +185,7 @@ describe('hot card controller', () => {
 
     await controller.refresh('hot-1')
 
-    expect(deps.load).toHaveBeenCalledWith('百度', { forceRefresh: true })
+    expect(deps.load).toHaveBeenCalledWith('百度', { forceRefresh: true, fallbackToStale: false })
   })
 
   it('opens the edit modal with the current source and closes other overlays', () => {
@@ -325,5 +337,26 @@ describe('hot card controller', () => {
 
     expect(ids.length).toBeGreaterThan(0)
     for (const id of new Set(ids)) expect(html).toContain(`id="${id}"`)
+  })
+
+  it('keeps the previous list and marks the timestamp when a refresh fails', async () => {
+    const { controller, deps, scheduledTask } = createHarness({
+      peekStale: vi.fn(async () => ({ ts: Date.now(), data: ITEMS })),
+      load: vi.fn(async () => {
+        throw new Error('boom')
+      })
+    })
+    const card = { id: 'hot-1', type: 'hot', sourceTitle: '知乎' }
+
+    controller.initialize(card, deps.dom.cardEl)
+    await scheduledTask()
+
+    // 旧榜单保留，不退回错误态。
+    expect(deps.dom.list.innerHTML).toContain('一号热搜')
+    expect(deps.dom.list.innerHTML).not.toContain('加载失败')
+    expect(deps.dom.headTime.textContent).toContain('更新失败')
+    expect(deps.dom.headTime.classList.toggle).toHaveBeenCalledWith('is-refresh-failed', true)
+    // 客户端不再静默回落，失败必须能被上层看见。
+    expect(deps.load).toHaveBeenCalledWith('知乎', { forceRefresh: false, fallbackToStale: false })
   })
 })

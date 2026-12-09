@@ -10,6 +10,7 @@ const createStorage = (initial = {}) => {
     calls,
     get: vi.fn(async (key) => {
       calls.get.push(key)
+      if (key === null) return { ...data }
       return key in data ? { [key]: data[key] } : {}
     }),
     set: vi.fn(async (patch) => {
@@ -18,7 +19,7 @@ const createStorage = (initial = {}) => {
     }),
     remove: vi.fn(async (key) => {
       calls.remove.push(key)
-      delete data[key]
+      for (const single of Array.isArray(key) ? key : [key]) delete data[single]
     })
   }
 }
@@ -33,6 +34,29 @@ describe('storage persistent store', () => {
     await expect(store.read('a')).resolves.toEqual({ ts: 1, data: 'x' })
     await store.remove('a')
     expect(storage.data['ns:a']).toBeUndefined()
+  })
+
+  it('keeps only the newest entries under its prefix', async () => {
+    const storage = createStorage({ 'other:keep': { ts: 1, data: 'x' } })
+    const store = createStoragePersistentStore(storage, 'ns:', { maxEntries: 2 })
+
+    await store.write('a', { ts: 1, data: 'a' })
+    await store.write('b', { ts: 2, data: 'b' })
+    await store.write('c', { ts: 3, data: 'c' })
+
+    // 只保留最近两份，最旧的 a 被裁掉；别的数据域不受影响。
+    expect(Object.keys(storage.data).sort()).toEqual(['ns:b', 'ns:c', 'other:keep'])
+  })
+
+  it('defaults to two entries per prefix', async () => {
+    const storage = createStorage()
+    const store = createStoragePersistentStore(storage, 'ns:')
+
+    await store.write('a', { ts: 1, data: 'a' })
+    await store.write('b', { ts: 2, data: 'b' })
+    await store.write('c', { ts: 3, data: 'c' })
+
+    expect(Object.keys(storage.data).sort()).toEqual(['ns:b', 'ns:c'])
   })
 
   it('returns undefined without a storage or prefix so clients degrade to memory only', () => {
@@ -80,6 +104,7 @@ describe('cached request client peek', () => {
     await client.load('a')
 
     expect(client.peek('a')).toEqual({ ts: 1000, data: 'fresh' })
-    expect(storage.calls.get).toHaveLength(1) // 只有 load 那次读持久层
+    // 一次是 load 读持久层，一次是写入后裁剪时取全量键。
+    expect(storage.calls.get).toHaveLength(2)
   })
 })

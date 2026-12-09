@@ -93,7 +93,7 @@ export const renderWeatherCardHtml = (card, text) => `
   </div>
 `
 
-export const updateWeatherCardDom = ({ cardEl, renderToken, data, errorText, text }) => {
+export const updateWeatherCardDom = ({ cardEl, renderToken, data, errorText, text, refreshFailed = false }) => {
   if (!cardEl || cardEl.dataset.weatherRenderToken !== renderToken) return
   const contentEl = cardEl.querySelector('[data-weather-content]')
   const updatedAtEl = cardEl.querySelector('[data-weather-updated-at]')
@@ -109,7 +109,11 @@ export const updateWeatherCardDom = ({ cardEl, renderToken, data, errorText, tex
   const currentKind = getWeatherKind(current.condition)
   cardEl.dataset.weatherKind = currentKind
   cardEl.style.setProperty('--weather-drift-duration', `${getWeatherDriftDuration(current.windSpeed)}s`)
-  if (updatedAtEl) updatedAtEl.textContent = `${text.updatedAt} ${data.updatedAt || '--'}`
+  if (updatedAtEl) {
+    const timeText = `${text.updatedAt} ${data.updatedAt || '--'}`
+    updatedAtEl.textContent = refreshFailed ? [timeText, text?.refreshFailed].filter(Boolean).join(' · ') : timeText
+    updatedAtEl.classList?.toggle?.('is-refresh-failed', Boolean(refreshFailed))
+  }
 
   const forecastHtml = (data.forecasts || []).slice(0, 7).map((item) => {
     const kind = getWeatherKind(item.condition)

@@ -90,6 +90,7 @@ export const I18N = {
     stock_loading: '加载中...',
     stock_no_data: '暂无数据',
     stock_error: '加载失败，点击刷新重试',
+    refresh_failed: '更新失败',
     metals_title: '国际金价',
     metals_gold: '国际金价',
     metals_silver: '国际银价',
@@ -189,6 +190,7 @@ export const I18N = {
     stock_loading: 'Loading...',
     stock_no_data: 'No data',
     stock_error: 'Load failed, click refresh to retry',
+    refresh_failed: 'Update failed',
     metals_title: 'Gold',
     metals_gold: 'Gold',
     metals_silver: 'Silver',
@@ -252,6 +254,7 @@ export const getWeatherText = (lang) => {
     empty: dict.weather_empty || '暂无天气数据',
     humidity: dict.weather_humidity || '湿度',
     updatedAt: dict.weather_updated_at || '更新于',
+    refreshFailed: dict.refresh_failed || '更新失败',
     refresh: dict.weather_refresh || '刷新天气'
   }
 }
@@ -266,7 +269,8 @@ export const getStockText = (lang) => {
     updatedAt: dict.stock_updated_at || '更新于',
     loading: dict.stock_loading || '加载中...',
     empty: dict.stock_no_data || '暂无数据',
-    error: dict.stock_error || '加载失败，点击刷新重试'
+    error: dict.stock_error || '加载失败，点击刷新重试',
+    refreshFailed: dict.refresh_failed || '更新失败'
   }
 }
 
@@ -282,6 +286,7 @@ export const getMetalsText = (lang) => {
     usd: dict.metals_usd || '美元',
     cny: dict.metals_cny || '人民币',
     loading: dict.metals_loading || '加载中...',
-    error: dict.metals_error || '加载失败，点击刷新重试'
+    error: dict.metals_error || '加载失败，点击刷新重试',
+    refreshFailed: dict.refresh_failed || '更新失败'
   }
 }

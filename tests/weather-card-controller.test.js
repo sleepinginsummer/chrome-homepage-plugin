@@ -8,6 +8,7 @@ const TEXT = {
   empty: '暂无天气数据',
   humidity: '湿度',
   updatedAt: '更新于',
+  refreshFailed: '更新失败',
   refresh: '刷新天气'
 }
 
@@ -84,6 +85,7 @@ const createHarness = (overrides = {}) => {
     apply: vi.fn(),
     closeOverlays: vi.fn(),
     load: vi.fn(async () => WEATHER_DATA),
+    peekStale: vi.fn(async () => null),
     invalidate: vi.fn(async () => {}),
     ...overrides
   }
@@ -97,7 +99,7 @@ const createHarness = (overrides = {}) => {
       scheduled = task()
     },
     closeOverlays: deps.closeOverlays,
-    client: { load: deps.load, invalidate: deps.invalidate },
+    client: { load: deps.load, peekStale: deps.peekStale, invalidate: deps.invalidate },
     root: { querySelector: dom.querySelector },
     cards: {
       list: deps.list,
@@ -134,7 +136,7 @@ describe('weather card controller', () => {
     controller.initialize({ city: '南京' }, deps.dom.cardEl)
     await scheduledTask()
 
-    expect(deps.load).toHaveBeenCalledWith('南京', { forceRefresh: false })
+    expect(deps.load).toHaveBeenCalledWith('南京', { forceRefresh: false, fallbackToStale: false })
     expect(deps.dom.content.innerHTML).toContain('28')
     expect(deps.dom.updatedAt.textContent).toBe(`${TEXT.updatedAt} ${WEATHER_DATA.updatedAt}`)
   })
@@ -176,7 +178,7 @@ describe('weather card controller', () => {
 
     await controller.refresh('weather-1')
 
-    expect(deps.load).toHaveBeenCalledWith('南京', { forceRefresh: true })
+    expect(deps.load).toHaveBeenCalledWith('南京', { forceRefresh: true, fallbackToStale: false })
   })
 
   it('invalidates the city cache only when no card uses it anymore', async () => {
@@ -287,5 +289,26 @@ describe('weather card controller', () => {
     controller.openModal({ mode: 'create' })
     deps.dom.cancelBtn.fire('click')
     expect(deps.dom.overlay.hidden).toBe(true)
+  })
+
+  it('keeps the previous weather and marks the timestamp when a refresh fails', async () => {
+    const { controller, deps, scheduledTask } = createHarness({
+      peekStale: vi.fn(async () => ({ ts: Date.now(), data: WEATHER_DATA })),
+      load: vi.fn(async () => {
+        throw new Error('boom')
+      })
+    })
+    deps.dom.updatedAt.classList = { toggle: vi.fn(), remove: vi.fn() }
+    deps.dom.cardEl.dataset.weatherRenderToken = 'token-1'
+
+    controller.initialize({ city: '南京' }, deps.dom.cardEl)
+    await scheduledTask()
+
+    // 旧天气保留，不退回错误态。
+    expect(deps.dom.content.innerHTML).toContain('28')
+    expect(deps.dom.content.innerHTML).not.toContain('失败')
+    expect(deps.dom.updatedAt.textContent).toContain('更新失败')
+    expect(deps.dom.updatedAt.classList.toggle).toHaveBeenCalledWith('is-refresh-failed', true)
+    expect(deps.load).toHaveBeenCalledWith('南京', { forceRefresh: false, fallbackToStale: false })
   })
 })
