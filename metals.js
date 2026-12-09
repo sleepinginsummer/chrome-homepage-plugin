@@ -72,7 +72,7 @@ export const createMetalsClient = ({
   const writePersisted = async (entry) => {
     if (!persistent) return
     try {
-      await persistent.write(SHARED_CACHE_KEY, entry)
+      await persistent.write(SHARED_CACHE_KEY, entry, { keepKeys: [SHARED_CACHE_KEY] })
     } catch {
       // 写失败不影响本次展示。
     }

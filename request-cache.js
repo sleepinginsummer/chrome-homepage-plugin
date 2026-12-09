@@ -18,17 +18,30 @@ export const createStoragePersistentStore = (storage, prefix, { maxEntries = DEF
   if (!storage || !prefix) return undefined
   const keyOf = (key) => `${prefix}${key}`
 
-  /** 按写入时间裁剪该前缀下的旧条目；任何失败都不影响本次写入。 */
-  const trim = async () => {
+  /**
+   * 裁剪该前缀下的旧条目；任何失败都不影响本次写入。
+   *
+   * @param {Set<string>} keepSet 当前正在使用的键（调用方传入）。
+   *
+   * 重要：正在使用的键一律保留。否则同域有多张卡（例如 3 张股票卡各有不同代码）时，
+   * 每次写入都会把别的卡刚写的条目挤掉，下次打开就只能显示「加载中」，形成反复替换。
+   * 预算之外的旧键（换过城市/代码/来源留下的孤儿）才被删除。
+   */
+  const trim = async (keepSet) => {
     if (!Number.isFinite(maxEntries) || maxEntries <= 0) return
     try {
       // get(null) 拿全量键，才能发现「这张卡已经不用的旧城市/旧代码」留下的孤儿键。
       const all = await storage.get(null)
-      const entries = Object.entries(all || {})
-        .filter(([key]) => key.startsWith(prefix))
+      const entries = Object.entries(all || {}).filter(([key]) => key.startsWith(prefix))
+      // storage 里的键带前缀，keepSet 里是业务键，比对前必须去掉前缀。
+      const businessKey = (storageKey) => storageKey.slice(prefix.length)
+      const inUse = entries.filter(([key]) => keepSet.has(businessKey(key)))
+      const orphans = entries
+        .filter(([key]) => !keepSet.has(businessKey(key)))
         .sort((a, b) => Number(b[1]?.ts || 0) - Number(a[1]?.ts || 0))
-      if (entries.length <= maxEntries) return
-      const staleKeys = entries.slice(maxEntries).map(([key]) => key)
+      // 预算 = 在用的键 + 最多 maxEntries 个最近的旧键
+      const budget = Math.max(maxEntries, inUse.length)
+      const staleKeys = orphans.slice(Math.max(0, budget - inUse.length)).map(([key]) => key)
       if (staleKeys.length) await storage.remove(staleKeys)
     } catch (error) {
       console.warn('[chrome-home] persistent cache trim failed', error)
@@ -37,9 +50,9 @@ export const createStoragePersistentStore = (storage, prefix, { maxEntries = DEF
 
   return {
     read: async (key) => (await storage.get(keyOf(key)))?.[keyOf(key)] || null,
-    write: async (key, entry) => {
+    write: async (key, entry, { keepKeys = [] } = {}) => {
       await storage.set({ [keyOf(key)]: entry })
-      await trim()
+      await trim(new Set([key, ...keepKeys]))
     },
     remove: async (key) => storage.remove(keyOf(key))
   }
@@ -84,7 +97,8 @@ export const createCachedRequestClient = ({
   const writePersistentCache = async (key, entry) => {
     if (!persistentStore) return
     try {
-      await persistentStore.write(key, entry)
+      // 把本次会话用到的键都带上，避免同域多张卡互相挤掉缓存。
+      await persistentStore.write(key, entry, { keepKeys: [...cache.keys()] })
     } catch (error) {
       console.warn('[chrome-home] persistent cache write failed', error)
     }

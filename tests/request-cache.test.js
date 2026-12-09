@@ -59,6 +59,32 @@ describe('storage persistent store', () => {
     expect(Object.keys(storage.data).sort()).toEqual(['ns:b', 'ns:c'])
   })
 
+  it('never evicts keys that are still in use', async () => {
+    const storage = createStorage()
+    const store = createStoragePersistentStore(storage, 'ns:', { maxEntries: 2 })
+
+    // 同域三张卡各写一份：在用的键必须全部保留，否则会互相挤掉、下次打开只能显示「加载中」。
+    for (const key of ['a', 'b', 'c']) {
+      await store.write(key, { ts: Date.now(), data: key }, { keepKeys: ['a', 'b', 'c'] })
+    }
+
+    expect(Object.keys(storage.data).sort()).toEqual(['ns:a', 'ns:b', 'ns:c'])
+  })
+
+  it('drops orphan keys once they fall out of the budget', async () => {
+    const storage = createStorage()
+    const store = createStoragePersistentStore(storage, 'ns:', { maxEntries: 2 })
+
+    // a/b/c 是换过的旧值（孤儿），d 是当前在用的键
+    await store.write('a', { ts: 1, data: 'a' })
+    await store.write('b', { ts: 2, data: 'b' })
+    await store.write('c', { ts: 3, data: 'c' })
+    await store.write('d', { ts: 4, data: 'd' }, { keepKeys: ['d'] })
+
+    // d 一定保留，预算 2 再留最新的一个孤儿 c
+    expect(Object.keys(storage.data).sort()).toEqual(['ns:c', 'ns:d'])
+  })
+
   it('returns undefined without a storage or prefix so clients degrade to memory only', () => {
     expect(createStoragePersistentStore(null, 'ns:')).toBeUndefined()
     expect(createStoragePersistentStore(createStorage(), '')).toBeUndefined()

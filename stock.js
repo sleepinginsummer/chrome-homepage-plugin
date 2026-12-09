@@ -209,7 +209,8 @@ export const createStockClient = ({
   const writePersisted = async (key, entry) => {
     if (!persistent) return
     try {
-      await persistent.write(key, entry)
+      // 带上本次会话用到的全部代码键，同域多张股票卡不会互相挤掉缓存。
+      await persistent.write(key, entry, { keepKeys: [...cache.keys()] })
     } catch {
       // 写失败不影响本次返回，下次仍然走网络。
     }

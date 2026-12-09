@@ -3504,16 +3504,26 @@ html[data-theme='neo-brutalism'] .card-skeleton::after {
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
+
+  /*
+   * 重要：延迟出现不算动效，而是「有缓存时干脆别出现」。
+   * 上面把 animation-delay 统一清成 0，会让加载文案立刻显示——系统开启
+   * 「减弱动态效果」的用户每次刷新都会先看到「加载中」，这里把延迟加回来。
+   */
+  .deferred-loading {
+    animation-delay: 600ms !important;
+  }
 }
 
 /*
  * 首屏「加载中」文案延迟出现。
- * 有历史数据时，旧值通常在几毫秒内就替换掉这段文案，延迟 320ms 显示可以完全避免
- * 「先闪一下加载中、再出现内容」；真的没缓存时用户才看到加载提示。
+ * 有历史数据时，旧值会在这段时间内替换掉这段文案，因此用户根本看不到它；
+ * 真的没缓存时才显示提示。600ms 的余量是为慢机器/存储较慢的情况留的：
+ * 实测 6x CPU 降速下旧值落地约 175~310ms，取 320ms 会擦边闪一帧。
  */
 .deferred-loading {
   opacity: 0;
-  animation: deferred-loading-in 0s linear 320ms forwards;
+  animation: deferred-loading-in 0s linear 600ms forwards;
 }
 
 @keyframes deferred-loading-in {
