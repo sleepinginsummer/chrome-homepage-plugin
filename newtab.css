@@ -3391,11 +3391,23 @@ html[data-theme='neo-brutalism'] .sync-snapshot-list .snapshot-empty {
   left: 0;
   right: 0;
   pointer-events: none;
+  /* 配置通常几十毫秒就到，占位骨架延迟 400ms 才露面：加载快时用户完全看不到它，
+     只有配置真的慢了才顶上，避免「闪过三个空盒子」。 */
+  opacity: 0;
+  animation: placeholder-in 0s linear 400ms forwards;
   transition: opacity 180ms ease;
 }
 
+@keyframes placeholder-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* 真实卡片已渲染：取消延迟动画，占位回到透明并淡出。 */
 .cards-placeholder.is-hidden {
   opacity: 0;
+  animation: none;
 }
 .card-skeleton {
   position: relative;
@@ -3458,7 +3470,7 @@ html[data-theme='neo-brutalism'] .card-skeleton::after {
 
 /* 首渲染入场动画：交错浮现；cards-enter 类由 JS 在 TTL 后移除，重渲染不重放。 */
 .cards-enter .card {
-  animation: card-enter 200ms ease-out backwards;
+  animation: card-enter 320ms ease-out backwards;
 }
 
 .cards-enter .card:nth-child(1) { animation-delay: 0ms; }
@@ -3471,9 +3483,8 @@ html[data-theme='neo-brutalism'] .card-skeleton::after {
 
 @keyframes card-enter {
   from {
-    /* 只做轻微提亮：卡片外壳面积很大，从 0 开始淡入会被看成整页闪一下。 */
-    opacity: 0.85;
-    transform: translateY(8px);
+    opacity: 0;
+    transform: translateY(10px);
   }
 }
 
@@ -3483,7 +3494,7 @@ html[data-theme='neo-brutalism'] .card-skeleton::after {
  * 避免整块面板明暗变化造成闪烁感。
  */
 .data-fade-in > * {
-  animation: data-fade-in 240ms ease-out backwards;
+  animation: data-fade-in 280ms ease-out backwards;
 }
 
 @keyframes data-fade-in {
@@ -3512,6 +3523,10 @@ html[data-theme='neo-brutalism'] .card-skeleton::after {
    */
   .deferred-loading {
     animation-delay: 600ms !important;
+  }
+
+  .cards-placeholder {
+    animation-delay: 400ms !important;
   }
 }
 
