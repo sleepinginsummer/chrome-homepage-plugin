@@ -33,7 +33,7 @@ const runtimeEntries = [
   'sync-providers.js', 'sync-remote-doc.js', 'sync-actions.js', 'sync-form.js',
   'options.html', 'options.css', 'options.js',
   'newtab.html', 'newtab.css', 'newtab.js',
-  'sync-startup.js', 'hot-news.js', 'request-cache.js',
+  'sync-startup.js', 'hot-news.js', 'request-cache.js', 'stale-paint.js',
   'weather.js', 'weather-card.js', 'weather-card.css',
   'card-drag.js', 'card-icon.js', 'url-utils.js',
   'icons', 'assets', 'LICENSE'

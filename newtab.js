@@ -219,7 +219,9 @@ const cardGrid = createCardGrid({
   openUrl: openInNewTab,
   onContextMenu: ({ x, y, cardId }) => cardUi.openMenu({ x, y, cardId }),
   onAddCard: () => cardUi.openAddChooser(),
-  onDragError: (error) => console.error('[chrome-home] card reorder failed', error)
+  onDragError: (error) => console.error('[chrome-home] card reorder failed', error),
+  // 语言参与渲染签名：切语言后卡片默认标题需要重建。
+  getLang
 })
 
 /** 链接卡片控制器：卡面图标加载与新增/修改弹窗。 */
@@ -241,6 +243,7 @@ const weatherCard = createWeatherCardController({
 
 /** 热搜卡片控制器：渲染、拉取、刷新与增删改弹窗都在 hot-card-controller 内完成。 */
 const hotCard = createHotCardController({
+  storage: chrome.storage.local,
   getLang,
   runWhenIdle,
   openUrl: openInNewTab,
@@ -253,6 +256,7 @@ const hotCard = createHotCardController({
  * 定时轮询仍由页面的 initializePollingCard 统一调度（与贵金属共用）。
  */
 const stockCard = createStockCardController({
+  storage: chrome.storage.local,
   getLang,
   getText: () => getStockText(getLang()),
   openUrl: openInNewTab,
@@ -267,6 +271,7 @@ const stockCard = createStockCardController({
  * 定时轮询仍由页面的 initializePollingCard 统一调度（与股票共用）。
  */
 const metalsCard = createMetalsCardController({
+  storage: chrome.storage.local,
   getLang,
   getText: () => getMetalsText(getLang()),
   openUrl: openInNewTab,

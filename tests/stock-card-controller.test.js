@@ -75,6 +75,7 @@ const createHarness = ({ seedCards = [], ...overrides } = {}) => {
     closeOverlays: vi.fn(),
     load: vi.fn(async () => ITEMS),
     peek: vi.fn(() => ITEMS),
+    peekStale: vi.fn(async () => null),
     invalidate: vi.fn(),
     ...overrides
   }
@@ -86,7 +87,7 @@ const createHarness = ({ seedCards = [], ...overrides } = {}) => {
     confirm: deps.confirm,
     setError: deps.setError,
     closeOverlays: deps.closeOverlays,
-    client: { load: deps.load, peek: deps.peek, invalidate: deps.invalidate },
+    client: { load: deps.load, peek: deps.peek, peekStale: deps.peekStale, invalidate: deps.invalidate },
     root: { querySelector: dom.querySelector },
     cards: {
       list: deps.list,
@@ -141,6 +142,33 @@ describe('stock card controller', () => {
     await controller.loadData(card, { cardEl: deps.dom.cardEl, renderToken: 'token-1' })
 
     expect(deps.dom.cardList.innerHTML).toContain(TEXT.error)
+  })
+
+  it('paints the last known quotes before the fresh request resolves', async () => {
+    const STALE = [{ ...ITEMS[0], price: 9.9 }]
+    let resolveLoad
+    const { controller, deps } = createHarness({
+      peekStale: vi.fn(async () => STALE),
+      load: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveLoad = () => resolve(ITEMS)
+          })
+      )
+    })
+    const card = { id: 'stock-1', type: 'stock', symbols: ['600000'] }
+    deps.dom.cardEl.dataset.stockRenderToken = 'token-1'
+
+    const pending = controller.loadData(card, { cardEl: deps.dom.cardEl, renderToken: 'token-1' })
+    // 让「读旧值」这段异步先跑完，此时网络请求还没回来（用宏任务确保微任务全部落地）。
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(deps.dom.cardList.innerHTML).toContain('9.90')
+
+    resolveLoad()
+    await pending
+    expect(deps.dom.cardList.innerHTML).toContain('10.50')
+    // 旧值只画一次，后续刷新不再回头读持久层。
+    expect(deps.peekStale).toHaveBeenCalledOnce()
   })
 
   it('ignores refresh for other card types and re-renders when the element is gone', async () => {

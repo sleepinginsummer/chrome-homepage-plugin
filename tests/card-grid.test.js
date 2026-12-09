@@ -53,6 +53,7 @@ const createHarness = ({ seedCards = [], registry, ...overrides } = {}) => {
     onContextMenu: overrides.onContextMenu ?? vi.fn(),
     onAddCard: overrides.onAddCard ?? vi.fn(),
     onDragError: overrides.onDragError ?? vi.fn(),
+    getLang: overrides.getLang,
     root: {
       querySelector: (selector) => {
         if (selector === '#cardsGrid') return container
@@ -133,17 +134,40 @@ describe('card grid rendering', () => {
     expect(onContextMenu).toHaveBeenCalledWith({ x: 12, y: 34, cardId: 'c1' })
   })
 
-  it('calls the previous render cleanup on the next render', () => {
+  it('calls the previous render cleanup when the card data actually changes', () => {
     const cleanup = vi.fn()
-    const { grid } = createHarness({
+    const { grid, store } = createHarness({
       seedCards: [LINK_CARD],
       registry: { link: { render: () => cleanup } }
     })
 
     grid.render()
+    // 同一份数据再渲染一次：属于无效重建，不应调用清理函数。
+    grid.render()
+    expect(cleanup).not.toHaveBeenCalled()
+
+    store[0].title = 'A2'
     grid.render()
 
     expect(cleanup).toHaveBeenCalledOnce()
+  })
+
+  it('rebuilds when the language changes even though the card data did not', () => {
+    let lang = 'zh'
+    const render = vi.fn(() => {})
+    const { grid } = createHarness({
+      seedCards: [LINK_CARD],
+      registry: { link: { render } },
+      getLang: () => lang
+    })
+
+    grid.render()
+    grid.render()
+    expect(render).toHaveBeenCalledTimes(1)
+
+    lang = 'en'
+    grid.render()
+    expect(render).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -242,7 +266,7 @@ describe('card grid polling', () => {
 
   it('loads immediately, then on every interval until the next render', async () => {
     const loadData = vi.fn(async () => {})
-    const { grid, container } = createHarness({
+    const { grid, container, store } = createHarness({
       seedCards: [WEATHER_CARD],
       registry: { weather: { render: () => {}, poll: { tokenDatasetKey: 'weatherRenderToken', loadData, intervalMs: 1000 } } }
     })
@@ -259,7 +283,8 @@ describe('card grid polling', () => {
     // 周期 tick 不再强制刷新，走客户端的 TTL 缓存。
     expect(loadData.mock.calls[1][1]).toMatchObject({ forceRefresh: false })
 
-    // 重渲染会清掉旧定时器并立刻拉一次
+    // 卡片数据变了才重建：清掉旧定时器并立刻拉一次
+    store[0].title = '南京2'
     grid.render()
     expect(loadData).toHaveBeenCalledTimes(3)
     await vi.advanceTimersByTimeAsync(500)
@@ -413,5 +438,67 @@ describe('card grid placeholder crossfade', () => {
     expect(() => grid.render()).not.toThrow()
     // 卡片 + 末尾的「添加」按钮
     expect(container.children).toHaveLength(2)
+  })
+})
+
+
+describe('card grid poll scheduler', () => {
+  const pollRegistry = (loadData, intervalMs = 1000) => ({
+    weather: { render: () => {}, poll: { tokenDatasetKey: 'weatherRenderToken', loadData, intervalMs } }
+  })
+
+  it('keeps exactly one timer for several polling cards', () => {
+    vi.useFakeTimers()
+    try {
+      const loadData = vi.fn(async () => {})
+      const { grid } = createHarness({
+        seedCards: [
+          { id: 'w1', type: 'weather', city: '南京' },
+          { id: 'w2', type: 'weather', city: '上海' },
+          { id: 'w3', type: 'weather', city: '北京' }
+        ],
+        registry: pollRegistry(loadData)
+      })
+
+      grid.render()
+      expect(loadData).toHaveBeenCalledTimes(3)
+      // 先跨过入场动画类的 TTL 定时器，剩下的才只有轮询调度器。
+      vi.advanceTimersByTime(800)
+      // 每张卡各一个 setInterval 时这里会是 3；合并调度后同一时刻只应存在一个定时器。
+      expect(vi.getTimerCount()).toBe(1)
+
+      vi.advanceTimersByTime(300)
+      expect(loadData).toHaveBeenCalledTimes(3 + 3)
+      expect(vi.getTimerCount()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('honours per-card intervals with a single scheduler', () => {
+    vi.useFakeTimers()
+    try {
+      const fast = vi.fn(async () => {})
+      const slow = vi.fn(async () => {})
+      const { grid } = createHarness({
+        seedCards: [
+          { id: 'f1', type: 'fast' },
+          { id: 's1', type: 'slow' }
+        ],
+        registry: {
+          fast: { render: () => {}, poll: { tokenDatasetKey: 'fastToken', loadData: fast, intervalMs: 1000 } },
+          slow: { render: () => {}, poll: { tokenDatasetKey: 'slowToken', loadData: slow, intervalMs: 3000 } }
+        }
+      })
+
+      grid.render()
+      vi.advanceTimersByTime(3000)
+
+      // 3 秒窗口：快的应轮询 3 次 + 挂载 1 次，慢的 1 次 + 挂载 1 次。
+      expect(fast).toHaveBeenCalledTimes(4)
+      expect(slow).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

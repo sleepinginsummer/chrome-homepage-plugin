@@ -1,4 +1,4 @@
-import { createCachedRequestClient } from './request-cache.js'
+import { createCachedRequestClient, createStoragePersistentStore } from './request-cache.js'
 
 const WEATHER_API_BASE_URL = 'https://bot.znzme.com/weather'
 const DEFAULT_CACHE_TTL_MS = 30 * 60 * 1000
@@ -60,21 +60,7 @@ export const parseWeatherApiData = (raw) => {
   }
 }
 
-const createPersistentStore = (storage) => {
-  if (!storage) return undefined
-  const getStorageKey = (city) => `${STORAGE_KEY_PREFIX}${city}`
-  return {
-    read: async (city) => {
-      const key = getStorageKey(city)
-      return (await storage.get(key))?.[key] || null
-    },
-    write: async (city, entry) => {
-      const key = getStorageKey(city)
-      await storage.set({ [key]: entry })
-    },
-    remove: async (city) => storage.remove(getStorageKey(city))
-  }
-}
+// 持久缓存实现已抽到 request-cache.js 的 createStoragePersistentStore，四个数据域共用同一套读写语义。
 
 /**
  * 创建天气客户端，使用 30 分钟浏览器持久缓存并复用共享请求生命周期。
@@ -99,7 +85,7 @@ export const createWeatherClient = ({
     return parseWeatherApiData(await response.json())
   },
   normalizeKey: (city) => String(city || '').trim(),
-  persistentStore: createPersistentStore(storage),
+  persistentStore: createStoragePersistentStore(storage, STORAGE_KEY_PREFIX),
   setTimeoutFn,
   clearTimeoutFn,
   now,
