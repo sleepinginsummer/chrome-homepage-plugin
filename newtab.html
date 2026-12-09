@@ -30,11 +30,11 @@
               <div class="logo-ring"></div>
             </div>
             <div class="brand-text">
-              <p class="mini" data-i18n="brand_mini">SMART HOME TAB</p>
+              <p class="mini" data-i18n="brand_mini">SMART SEARCH</p>
             </div>
           </header>
 
-          <p class="hint" data-i18n="hint">Uses your default search engine in Chrome.</p>
+          <p class="hint" data-i18n="hint">ONE INPUT, MULTIPLE ENGINES. INSTANT ACCESS.</p>
 
           <div class="search-block">
           <form class="search-form" id="searchForm">
@@ -71,6 +71,7 @@
             <span class="error-icon">!</span> <span id="errorText"></span>
           </p>
 
+          <section class="engine-selection" id="engineSelection" aria-label="搜索引擎选择"></section>
           </div>
         </div>
 
@@ -178,6 +179,15 @@
                         </svg>
                       </div>
                       <span class="engine-name" data-i18n="sync_section_cards">网址卡片</span>
+                    </label>
+                    <label class="engine-checkbox">
+                      <input type="checkbox" id="syncSectionEngines" />
+                      <div class="checkbox-custom" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </div>
+                      <span class="engine-name" data-i18n="sync_section_engines">搜索引擎</span>
                     </label>
                     <label class="engine-checkbox">
                       <input type="checkbox" id="syncSectionUi" />

@@ -44,6 +44,7 @@ const FIELD_PROVIDERS = {
  */
 const SECTION_FIELDS = [
   { key: 'cards', id: 'syncSectionCards' },
+  { key: 'engines', id: 'syncSectionEngines' },
   { key: 'ui', id: 'syncSectionUi' },
   { key: 'history', id: 'syncSectionHistory' }
 ]

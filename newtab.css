@@ -309,6 +309,14 @@ body {
   flex-shrink: 0;
 }
 
+.engine-selection {
+  display: flex;
+  gap: 24px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  width: 100%;
+}
 
 .engine-checkbox {
   display: flex;
@@ -1899,6 +1907,9 @@ body {
     justify-content: center;
   }
 
+  .engine-selection {
+    gap: 16px;
+  }
 
   .history-sidebar {
     display: none;
@@ -2526,6 +2537,11 @@ html[data-theme='neo-brutalism'] .error-icon {
   color: var(--brutal-on-primary);
 }
 
+html[data-theme='neo-brutalism'] .engine-selection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
 
 html[data-theme='neo-brutalism'] .engine-checkbox {
   min-width: 0;
@@ -3145,6 +3161,9 @@ html[data-theme='neo-brutalism'] .component-item.disabled {
     width: 100%;
   }
 
+  html[data-theme='neo-brutalism'] .engine-selection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
   html[data-theme='neo-brutalism'] .cards-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));

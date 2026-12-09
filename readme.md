@@ -4,15 +4,14 @@
 
 ## 中文
 
-Smart Home Tab 是一个可自定义的 Chrome 新标签页工作台，提供网址卡片、Chrome 默认搜索、搜索历史与云同步备份。
+一个 Chrome 新标签页扩展：多引擎搜索 + 搜索历史 + 常用网址卡片 + 云同步备份（GitHub / Gitee 代码片段、WebDAV、Chrome 账号同步），并支持在设置中切换中英文界面。
 
 ### 功能
 
-- 搜索：使用 Chrome 设置中的默认搜索引擎，在当前标签页显示结果。
+- 多引擎搜索：一次输入，按选择的多个引擎同时打开搜索结果标签页。
 - 搜索历史：右侧浮层展示最近 20 条历史，搜索前保存到本机，点击可恢复搜索，支持清空。
 - 网址卡片：新增/编辑卡片（标题 + 网址 + 可选 icon URL），支持拖拽排序、右键菜单删除/修改、点击打开。
-- 云同步备份：支持 GitHub / Gitee 代码片段、WebDAV 和 Chrome 账号同步。可选择同步卡片、主题与语言、搜索历史，并开启自动同步。
-- 存档兼容：可和 GitHub `main` 的多引擎版交换本地 JSON 或使用同一云同步源。商店版保留存档中已有的引擎设置，搜索跟随 Chrome 设置。
+- 云同步备份：四种同步源可切换——GitHub 代码片段、Gitee 代码片段、WebDAV（坚果云 / Nextcloud / Alist）、Chrome 账号同步（零配置）。可勾选同步内容（卡片 / 搜索引擎 / 主题与语言 / 搜索历史），可开启「配置变更后自动推送」。
 - 备份回滚：每次推送前会把远端旧内容存成一份快照（默认保留 5 份），设置面板里可以逐个回滚；回滚动作本身也会先存一份，回滚错了还能再回来。
 - 主题切换：内置「赛博深色」与「新粗野」两套主题，设置中可切换，选择跟随配置同步；两套主题的信息架构一致（例如历史侧栏在同样的窄屏断点才隐藏）。
 - 语言切换：设置中可切换中文/英文（默认中文）。
@@ -75,7 +74,7 @@ npm run publish:webstore   # 上传并提交审核
 
 ## English
 
-Smart Home Tab is a customizable Chrome new tab dashboard with site cards, Chrome default search, search history, and optional cloud backups.
+A Chrome New Tab extension: multi-engine search + search history + site cards + cloud sync & backup (GitHub / Gitee gists, WebDAV, Chrome account sync). The UI language can be switched between Chinese and English (default: Chinese).
 
 ### Local smoke test (real browser)
 
@@ -104,11 +103,10 @@ npm run publish:webstore   # upload + submit for review
 
 ### Features
 
-- Search uses your default search engine in Chrome and opens results in the current tab.
+- Multi-engine search: one input, open results in multiple engines at once.
 - Search history: the latest 20 terms are saved locally before navigation, with click-to-search and clear-all.
 - Site cards: create/edit cards (title + URL + optional icon URL), drag to reorder, right-click menu to edit/delete, click to open.
-- Cloud sync & backup supports GitHub and Gitee gists, WebDAV, and Chrome account sync. Choose which sections to sync (cards, theme and language, or search history) and optionally enable auto-sync.
-- Backups can be exchanged with the multi-engine edition on GitHub `main` through JSON imports or a shared sync destination. Existing engine settings stay in the backup. The store edition uses Chrome’s default search engine.
+- Cloud sync & backup: four providers — GitHub Gist, Gitee Gist, WebDAV (Nutstore / Nextcloud / Alist), Chrome account sync (zero config). Pick which sections sync (cards / engines / theme & language / history) and optionally auto-push on changes.
 - Restorable versions: every push stores the previous remote content as a snapshot (5 by default). Restoring is itself a push, so a wrong rollback can be undone.
 - Themes: two built-in themes (Cyber Dark and Neo-Brutalism), switchable in Settings and stored with the config; both share the same information architecture (for example the history sidebar hides at the same narrow breakpoint).
 - Language: switch Chinese/English in Settings.

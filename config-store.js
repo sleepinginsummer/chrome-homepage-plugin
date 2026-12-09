@@ -9,7 +9,7 @@
  * 注意：
  * - 配置存储于 chrome.storage.local，最近同步时间也存储于 chrome.storage.local。
  * - 兼容旧版本：若 local 中没有配置，会尝试从 chrome.storage.sync 读取一次旧配置并迁移到 local。
- * - 返回的配置会与 DEFAULT_CONFIG 深合并，保留已有存档字段。
+ * - 返回的配置始终会与 DEFAULT_CONFIG 深合并，保证 engines 等关键字段不为 undefined。
  */
 
 import { DEFAULT_SNAPSHOT_KEEP, DEFAULT_SYNC_SECTIONS, applyRemotePayload, buildRemotePayload, computeConfigHash } from './sync-remote-doc.js'
@@ -25,9 +25,18 @@ export const DEFAULT_THEME = 'cyber-dark'
 
 export const normalizeThemeId = (value) => (THEME_IDS.includes(value) ? value : DEFAULT_THEME)
 
+export const DEFAULT_ENGINES = [
+  { name: 'GOOGLE', baseUrl: 'https://www.google.com/search?q=' },
+  { name: 'BING', baseUrl: 'https://www.bing.com/search?q=' },
+  { name: 'DuckDuckGo', baseUrl: 'https://duckduckgo.com/?q=' },
+  { name: 'GitHub Search', baseUrl: 'https://github.com/search?q=' },
+  { name: 'BAIDU', baseUrl: 'https://www.baidu.com/s?wd=' }
+]
 
 export const DEFAULT_CONFIG = {
-  // 旧版引擎字段由 deepMerge 原样保留，商店版无需为新配置生成这些字段。
+  engines: DEFAULT_ENGINES,
+  selectedEngines: ['GOOGLE', 'BING', 'BAIDU'],
+  rememberSelections: true,
   // 兼容旧配置；搜索已不再依赖首次使用提示。
   popupTipDismissed: false,
   searchHistory: [],
@@ -170,7 +179,7 @@ export const storageLocalGet = (chromeApi, keys) =>
   })
 
 /**
- * 读取配置并补齐商店版默认值。
+ * 读取配置并与默认值合并，确保 engines 等字段存在。
  */
 export const readConfig = async (chromeApi) => {
   const localResult = await storageLocalGet(chromeApi, STORAGE_KEY)

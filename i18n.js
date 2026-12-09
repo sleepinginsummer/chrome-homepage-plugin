@@ -11,8 +11,8 @@
 export const I18N = {
   zh: {
     open_settings: '设置',
-    brand_mini: 'SMART HOME TAB',
-    hint: '使用 Chrome 默认搜索引擎',
+    brand_mini: 'SMART SEARCH',
+    hint: '一次输入 多个引擎 同时搜索',
     search_placeholder: '输入关键词开始搜索...',
     search_btn: 'SEARCH',
     clear_history: '清空历史',
@@ -40,6 +40,7 @@ export const I18N = {
     sync_token_ph: '代码片段填 Token，WebDAV 填应用密码',
     sync_sections: '同步内容',
     sync_section_cards: '网址卡片',
+    sync_section_engines: '搜索引擎',
     sync_section_ui: '主题与语言',
     sync_section_history: '搜索历史',
     sync_snapshots: '备份版本',
@@ -110,8 +111,8 @@ export const I18N = {
   },
   en: {
     open_settings: 'Settings',
-    brand_mini: 'SMART HOME TAB',
-    hint: 'Uses your default search engine in Chrome.',
+    brand_mini: 'SMART SEARCH',
+    hint: 'ONE INPUT, MULTIPLE ENGINES. INSTANT ACCESS.',
     search_placeholder: 'Enter keyword to search...',
     search_btn: 'SEARCH',
     clear_history: 'Clear History',
@@ -139,6 +140,7 @@ export const I18N = {
     sync_token_ph: 'Gist token, or WebDAV app password',
     sync_sections: 'What to sync',
     sync_section_cards: 'Site cards',
+    sync_section_engines: 'Search engines',
     sync_section_ui: 'Theme & language',
     sync_section_history: 'Search history',
     sync_snapshots: 'Versions',

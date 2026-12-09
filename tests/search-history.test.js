@@ -137,18 +137,16 @@ describe.each(['background', 'local'])('search history via %s', (mode) => {
 })
 
 // 直接构造搜索控制器：原先靠切 newtab.js 源码文本再 vm 执行，改动页面就会崩。
-const createSearchPage = ({ historySaved = Promise.resolve(), searchError, keyword = '测试' } = {}) => {
+const createSearchPage = ({ historySaved = Promise.resolve(), openResult = { ok: true }, keyword = '测试', selectedEngines = ['GOOGLE'] } = {}) => {
   const errors = []
-  let config = { searchHistory: [] }
-  const query = vi.fn(async () => {
-    if (searchError) throw searchError
-  })
+  const engines = [{ name: 'GOOGLE', baseUrl: 'https://example.com/search?q=' }]
+  let config = { engines, selectedEngines, searchHistory: [] }
   const send = vi.fn(async (message) => {
     if (message.type === 'addSearchHistory') {
       await historySaved
       return { ok: true, data: config }
     }
-    throw new Error(`Unexpected message ${message.type}`)
+    return openResult
   })
 
   const controller = createSearchController({
@@ -159,14 +157,14 @@ const createSearchPage = ({ historySaved = Promise.resolve(), searchError, keywo
     saveConfig: vi.fn(async () => {}),
     send,
     setError: (message) => errors.push(message),
-    chromeApi: { search: { query } },
+    afterConfigChange: vi.fn(),
     root: {
       querySelector: (selector) => (selector === '#keywordInput' ? { value: keyword } : null),
       querySelectorAll: () => []
     }
   })
 
-  return { trigger: (options) => controller.triggerSearch(options), send, query, errors, controller }
+  return { trigger: (options) => controller.triggerSearch(options), send, errors, controller }
 }
 
 describe('newtab search lifecycle', () => {
@@ -183,13 +181,11 @@ describe('newtab search lifecycle', () => {
     const page = createSearchPage({ historySaved: saved.promise })
     const search = page.trigger({ shouldAddToHistory: true })
     expect(page.send.mock.calls.map(([message]) => message.type)).toEqual(['addSearchHistory'])
-    expect(page.query).not.toHaveBeenCalled()
     // 快速重复提交不能触发第二次导航。
     await page.trigger({ shouldAddToHistory: true })
     saved.resolve()
     await search
-    expect(page.send).toHaveBeenCalledTimes(1)
-    expect(page.query).toHaveBeenCalledTimes(1)
+    expect(page.send.mock.calls.map(([message]) => message.type)).toEqual(['addSearchHistory', 'openTabs'])
     expect(page.controller.isSearching()).toBe(false)
   })
 
@@ -198,27 +194,25 @@ describe('newtab search lifecycle', () => {
     await page.trigger({ shouldAddToHistory: true })
     expect(page.errors.at(-1)).toBe('保存失败')
     expect(page.send).toHaveBeenCalledTimes(1)
-    expect(page.query).not.toHaveBeenCalled()
     expect(page.controller.isSearching()).toBe(false)
   })
-  it('reports errors from the Chrome Search API', async () => {
-    const page = createSearchPage({ searchError: new Error('Search unavailable') })
+
+  it('reports actual tab API errors without asking for popup permission', async () => {
+    const page = createSearchPage({ openResult: { ok: false, error: 'Invalid URL' } })
     await page.trigger({ shouldAddToHistory: true })
-    expect(page.errors.at(-1)).toBe('Search unavailable')
+    expect(page.errors.at(-1)).toBe('Invalid URL')
   })
 
   it('opens existing history directly without adding it again', async () => {
     const page = createSearchPage()
     await page.trigger({ shouldAddToHistory: false })
-    expect(page.send).not.toHaveBeenCalled()
-    expect(page.query).toHaveBeenCalledTimes(1)
+    expect(page.send.mock.calls.map(([message]) => message.type)).toEqual(['openTabs'])
   })
 
-  it('rejects a blank keyword', async () => {
-    const page = createSearchPage({ keyword: '  ' })
+  it.each([{ keyword: '  ' }, { selectedEngines: [] }])('rejects an invalid search: %j', async (options) => {
+    const page = createSearchPage(options)
     await page.trigger({ shouldAddToHistory: true })
     expect(page.send).not.toHaveBeenCalled()
-    expect(page.query).not.toHaveBeenCalled()
     expect(page.errors.at(-1)).toBeTruthy()
   })
 })

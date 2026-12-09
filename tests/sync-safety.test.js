@@ -34,32 +34,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('持久化同步', () => {
-  it('保留从 GitHub 多引擎版导入、拉取、推送和回滚的引擎字段', async () => {
-    const legacyEngines = {
-      engines: [{ name: '自定义', baseUrl: 'https://example.com/?q=' }],
-      selectedEngines: [],
-      rememberSelections: false
-    }
-    const original = await device()
-    const imported = JSON.parse(JSON.stringify({ ...legacyEngines, cards: [card('github')] }))
-    await updateConfig(original, imported)
-    expect(JSON.parse(JSON.stringify(await readConfig(original)))).toMatchObject(imported)
-    await action(original, 'pushRemote')
-
-    const store = await device()
-    expect(await readConfig(store)).not.toHaveProperty('engines')
-    await writeCard(store, 'store')
-    const confirmation = await action(store, 'pushRemote')
-    expect(confirmation.code).toBe('SYNC_CONFLICT')
-    await action(store, 'pushRemote', { confirmedVersion: confirmation.remoteVersion })
-    expect(remote.payload).toMatchObject({ ...legacyEngines, cards: [card('store')] })
-
-    const restored = await action(store, 'restoreRemote', { at: remote.snapshots[0].at })
-    expect(restored.data).toMatchObject(imported)
-    expect(remote.payload).toMatchObject(imported)
-    const other = await device()
-    expect((await action(other, 'pullRemote')).data).toMatchObject(imported)
-  })
   it('页面关闭后，新的执行上下文仍会上传尚未推送的修改', async () => {
     const api = await device()
     await writeCard(api, 'old')

@@ -23,7 +23,6 @@ import {
   findSnapshotPayload,
   normalizeSyncSections,
   parseRemoteDoc,
-  preserveRemoteEngines,
   serializeRemoteDoc,
   summarizeSnapshots
 } from './sync-remote-doc.js'
@@ -271,11 +270,14 @@ export const pushRemoteConfig = async (sync, config, options = {}) => {
   const normalized = validateSyncConfig(sync)
   const provider = getProvider(normalized.provider)
   const ctx = options.source?.ctx || { chromeApi: options.chromeApi }
-  // 沿用冲突检查时读取的文档，保留 GitHub 版存档中已有的引擎字段。
-  const previous = options.source ? options.source.doc : parseRemoteDoc(await provider.read(normalized, ctx))
-  const payload = preserveRemoteEngines(buildRemotePayload(config, normalized.sections), previous?.payload)
+  const payload = buildRemotePayload(config, normalized.sections)
+
+  // 使用做过冲突检查的同一份远端文档构建快照。
+  const previous = provider.supportsSnapshots
+    ? (options.source ? options.source.doc : parseRemoteDoc(await provider.read(normalized, ctx)))
+    : null
   const doc = buildRemoteDoc({
-    previous: provider.supportsSnapshots ? previous : null,
+    previous,
     payload,
     device: options.device,
     keep: normalized.snapshotKeep,
@@ -318,7 +320,7 @@ export const restoreRemoteSnapshot = async (sync, at, options = {}) => {
   if (!provider.supportsSnapshots) throw new Error('当前同步源不支持备份回滚')
   if (!doc) throw new Error('远端还没有配置文件')
 
-  const payload = preserveRemoteEngines(findSnapshotPayload(doc, at), doc.payload)
+  const payload = findSnapshotPayload(doc, at)
   const nextDoc = buildRemoteDoc({
     previous: doc,
     payload,

@@ -45,7 +45,7 @@ const createDocumentStub = () => {
 
   for (const id of [
     '#status', '#themeStatus', '#syncProvider', '#syncGitUrl', '#syncWebdavUrl', '#syncUsername', '#syncToken',
-    '#syncAutoPush', '#syncSectionCards', '#syncSectionUi', '#syncSectionHistory',
+    '#syncAutoPush', '#syncSectionCards', '#syncSectionEngines', '#syncSectionUi', '#syncSectionHistory',
     ...BUTTON_IDS.map((id) => `#${id}`)
   ]) get(id)
 
@@ -122,7 +122,7 @@ describe('options module boot', () => {
     const checked = globalThis.document.radios.filter((radio) => radio.checked).map((radio) => radio.value)
     expect(checked).toEqual(['cyber-dark'])
 
-    // 默认服务商是 GitHub 代码片段，地址为空。
+    // 同步表单按配置预填：默认服务商是 GitHub 代码片段，地址为空，分区默认只同步卡片/引擎/外观
     expect(globalThis.document.get('#syncProvider').value).toBe('github_gist')
     expect(globalThis.document.get('#syncGitUrl').value).toBe('')
     expect(globalThis.document.get('#syncSectionCards').checked).toBe(true)

@@ -18,6 +18,7 @@
  * - `{ type: 'getConfig' }`
  * - `{ type: 'setConfig', data: Partial<Config> }`
  * - `{ type: 'addSearchHistory', keyword: string }`
+ * - `{ type: 'openTabs', urls: string[] }`
  * - `{ type: 'openTabsInNewActive', urls: string[] }`
  * - `{ type: 'pullRemote' }`
  * - `{ type: 'pushRemote' }`
@@ -36,7 +37,7 @@
  */
 
 import { addSearchHistory, readConfig, updateConfig } from './config-store.js'
-import { openTabsInNewActive } from './tabs-ops.js'
+import { openTabs, openTabsInNewActive } from './tabs-ops.js'
 import { handleSyncMessage, isSyncMessage } from './sync-actions.js'
 
 const GOLD_API_BASE_URL = 'https://api.gold-api.com/price'
@@ -173,6 +174,10 @@ export const handleMessageLocally = async (chromeApi, message) => {
     return { ok: true, data: await addSearchHistory(chromeApi, message.keyword) }
   }
 
+  if (message?.type === 'openTabs') {
+    await openTabs(chromeApi, message.urls || [], { preferCurrentTab: true })
+    return { ok: true }
+  }
 
   if (message?.type === 'openTabsInNewActive') {
     await openTabsInNewActive(chromeApi, message.urls || [])

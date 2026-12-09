@@ -89,15 +89,6 @@ export const buildRemotePayload = (config, sections) => {
   return payload
 }
 
-/** 写入共享存档时，保留商店版当前数据缺少的 GitHub 版引擎字段。 */
-export const preserveRemoteEngines = (payload, previous) => {
-  const preserved = {}
-  for (const key of SYNC_SECTIONS.engines) {
-    if (Object.hasOwn(previous ?? {}, key)) preserved[key] = previous[key]
-  }
-  return { ...preserved, ...payload }
-}
-
 /**
  * 把远端 payload 按分区合进本地配置。
  *

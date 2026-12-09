@@ -10,7 +10,7 @@ import {
   testRemoteConfig,
   validateSyncConfig
 } from './remote-sync.js'
-import { buildRemotePayload, parseRemoteDoc, preserveRemoteEngines, serializeRemoteDoc } from './sync-remote-doc.js'
+import { buildRemotePayload, parseRemoteDoc, serializeRemoteDoc } from './sync-remote-doc.js'
 import { resolveFilename } from './sync-providers.js'
 
 const syncTypes = new Set([
@@ -116,7 +116,7 @@ const execute = async (chromeApi, message) => {
     return { ...await commit({ baseline: remoteHash, remote: doc.payload }), pulled: true }
   }
 
-  const localPayload = preserveRemoteEngines(buildRemotePayload(config, sync.sections), doc?.payload)
+  const localPayload = buildRemotePayload(config, sync.sections)
   if (doc && await computeConfigHash(localPayload) === remoteHash) return commit({ baseline: remoteHash })
   if (remoteHash !== baseline) {
     // 只有手动确认，且目标和远端内容与确认时一致，才允许覆盖冲突版本。
