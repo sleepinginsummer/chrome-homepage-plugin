@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Smart Home Tab",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "自定义新标签页工作台，支持网址卡片、Chrome 默认搜索与云同步备份",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
