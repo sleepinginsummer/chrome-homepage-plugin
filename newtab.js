@@ -423,4 +423,8 @@ const main = async () => {
 }
 
 // 测试环境（node）没有 document，只加载模块定义、不跑页面入口。
-if (typeof document !== 'undefined') main().catch((err) => setError(err?.message || String(err)))
+if (typeof document !== 'undefined') main().catch((err) => {
+  // 启动失败时移除静态占位骨架，避免页面永远停留在假卡片上。
+  document.querySelectorAll('.card-skeleton').forEach((el) => el.remove())
+  setError(err?.message || String(err))
+})

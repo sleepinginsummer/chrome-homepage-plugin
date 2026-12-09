@@ -15,6 +15,19 @@ const escapeHtml = (raw) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 
+/** 已播放过「内容浮现」动画的容器：每个元素只播一次，周期刷新不再闪动。 */
+const fadedContainers = new WeakSet()
+
+const fadeInContentOnce = (el) => {
+  if (!el || fadedContainers.has(el)) return
+  fadedContainers.add(el)
+  // 测试环境可能传入没有 classList 的最小假元素，做防御。
+  if (!el.classList) return
+  el.classList.add('data-fade-in')
+  // 只播一次：动画结束后摘掉标记类，之后周期刷新替换子节点就不会再浮现。
+  el.addEventListener?.('animationend', () => el.classList.remove('data-fade-in'), { once: true })
+}
+
 /**
  * 获取股票卡片标题，缺省时回退到本地化默认标题。
  */
@@ -138,6 +151,7 @@ export const updateStockCardDom = ({ cardEl, renderToken, items, errorText, text
     `
   })
 
+  if (mini.length) fadeInContentOnce(listEl)
   listEl.innerHTML = mini.length ? mini.join('') : `<div class="stock-empty">${escapeHtml(text.empty)}</div>`
 }
 

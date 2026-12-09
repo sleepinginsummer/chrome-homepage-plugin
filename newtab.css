@@ -1,6 +1,8 @@
 :root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-weight: 400;
+  /* 预留滚动条槽位：卡片渲染后页面变高、文档滚动条出现时不再挤掉视口宽度（否则整页会横向抖一下）。 */
+  scrollbar-gutter: stable;
   color: #e0e0e0;
   background-color: #020408;
   color-scheme: dark;
@@ -398,6 +400,8 @@ body {
 }
 
 .cards-section {
+  /* 占位层的定位基准：骨架屏浮在网格上方，不参与网格排版。 */
+  position: relative;
   width: 100%;
   max-width: 1240px;
   margin-top: 24px;
@@ -451,7 +455,8 @@ body {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.cards-grid {
+.cards-grid,
+.cards-placeholder {
   --card-size: 92px;
   --card-gap-x: 30px;
   --card-gap-y: 28px;
@@ -465,7 +470,8 @@ body {
 }
 
 @media (max-width: 720px) {
-  .cards-grid {
+  .cards-grid,
+  .cards-placeholder {
     --card-gap-x: 20px;
     --card-gap-y: 20px;
   }
@@ -2607,7 +2613,8 @@ html[data-theme='neo-brutalism'] .cards-section {
   margin-top: 34px;
 }
 
-html[data-theme='neo-brutalism'] .cards-grid {
+html[data-theme='neo-brutalism'] .cards-grid,
+html[data-theme='neo-brutalism'] .cards-placeholder {
   --card-gap-x: 30px;
   --card-gap-y: 28px;
 }
@@ -3365,4 +3372,132 @@ html[data-theme='neo-brutalism'] .sync-snapshot-list .snapshot-meta {
 
 html[data-theme='neo-brutalism'] .sync-snapshot-list .snapshot-empty {
   color: rgba(0, 0, 0, 0.6);
+}
+
+/* ===== 加载占位与浮现动画 ===== */
+/* 静态骨架屏：配置到达前先展示，首次渲染时交叉淡出（见 card-grid.js hidePlaceholder），避免白屏一闪。 */
+/* 占位层容器：绝对定位，不参与网格排版，因此淡出/移除都不会带动真实卡片位移。 */
+.cards-body {
+  position: relative;
+}
+
+.cards-placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.cards-placeholder.is-hidden {
+  opacity: 0;
+}
+.card-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.08);
+  pointer-events: none;
+}
+
+.card-skeleton-icon {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.16);
+  transform: translateX(-50%);
+}
+
+.card-skeleton-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  width: 52px;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.16);
+  transform: translateX(-50%);
+}
+
+.card-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(0, 242, 255, 0.06) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+html[data-theme='neo-brutalism'] .card-skeleton {
+  background: var(--brutal-surface);
+}
+
+html[data-theme='neo-brutalism'] .card-skeleton-icon,
+html[data-theme='neo-brutalism'] .card-skeleton-bar {
+  background: var(--brutal-surface-muted);
+}
+
+/* 新粗野主题是扁平风格，主题规范禁止装饰性渐变：直接关掉扫光，只留静态占位。 */
+html[data-theme='neo-brutalism'] .card-skeleton::after {
+  display: none;
+}
+
+/* 首渲染入场动画：交错浮现；cards-enter 类由 JS 在 TTL 后移除，重渲染不重放。 */
+.cards-enter .card {
+  animation: card-enter 200ms ease-out backwards;
+}
+
+.cards-enter .card:nth-child(1) { animation-delay: 0ms; }
+.cards-enter .card:nth-child(2) { animation-delay: 20ms; }
+.cards-enter .card:nth-child(3) { animation-delay: 40ms; }
+.cards-enter .card:nth-child(4) { animation-delay: 60ms; }
+.cards-enter .card:nth-child(5) { animation-delay: 80ms; }
+.cards-enter .card:nth-child(6) { animation-delay: 100ms; }
+.cards-enter .card:nth-child(n + 7) { animation-delay: 120ms; }
+
+@keyframes card-enter {
+  from {
+    /* 只做轻微提亮：卡片外壳面积很大，从 0 开始淡入会被看成整页闪一下。 */
+    opacity: 0.85;
+    transform: translateY(8px);
+  }
+}
+
+/* 数据浮现动画：卡片内容从加载/错误态变为真实数据时播一次（各卡片模块的 fadeInContentOnce）。 */
+/*
+ * 数据浮现：只让内容本身浮现，容器（含边框和背景面板）保持不动，
+ * 避免整块面板明暗变化造成闪烁感。
+ */
+.data-fade-in > * {
+  animation: data-fade-in 240ms ease-out backwards;
+}
+
+@keyframes data-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* 全局 reduced-motion 兜底：旧规则只覆盖 neo-brutalism 主题，cyber-dark 的动画此前不受系统设置影响。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
