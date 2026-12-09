@@ -72,19 +72,33 @@ export const createWeatherCardController = ({
         cardEl,
         'weatherStalePainted',
         () => client.peekStale(getCity(card)).then((entry) => entry?.data ?? null),
-        (stale) => updateWeatherCardDom({ cardEl, renderToken, data: stale, text })
+        (stale) => {
+          if (cardEl) lastGoodData.set(cardEl, stale)
+          updateWeatherCardDom({ cardEl, renderToken, data: stale, text })
+        }
       )
     }
 
     try {
-      const data = await client.load(getCity(card), { forceRefresh })
+      // 同上：旧值由控制器保留并标注，客户端不静默吞掉错误。
+      const data = await client.load(getCity(card), { forceRefresh, fallbackToStale: false })
+      if (cardEl && data) lastGoodData.set(cardEl, data)
       updateWeatherCardDom({ cardEl, renderToken, data, text })
-    } catch {
+    } catch (error) {
+      console.warn('[chrome-home] weatherCard:refreshFailed', card.id, error?.message || String(error))
+      const lastGood = cardEl ? lastGoodData.get(cardEl) : null
+      if (lastGood) {
+        updateWeatherCardDom({ cardEl, renderToken, data: lastGood, text, refreshFailed: true })
+        return
+      }
       updateWeatherCardDom({ cardEl, renderToken, errorText: text.error, text })
     }
   }
 
   const renderHtml = (card) => renderWeatherCardHtml(card, getText())
+
+  // 每张卡最近一次成功渲染的天气：刷新失败时用它保底。
+  const lastGoodData = new WeakMap()
 
   /**
    * 卡片挂载后延迟拉取，避免新标签页首屏被网络请求拖慢。

@@ -74,7 +74,7 @@ const classifyFailureUrl = (rawUrl) => {
 
 /** 应用层已处理的错误态文案（外部接口不可达等已知噪音）。 */
 const isAppLevelNoise = (text) =>
-  /metalsCard:loadFailed|gold api|usd cny|weather HTTP|hot news HTTP/i.test(text)
+  /Card:refreshFailed|gold api|usd cny|weather HTTP|hot news HTTP/i.test(text)
 
 const main = async () => {
   const profile = mkdtempSync(join(tmpdir(), 'chrome-e2e-'))

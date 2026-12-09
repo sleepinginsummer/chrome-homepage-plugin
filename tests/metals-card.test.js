@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { formatPlainPrice, formatUpdateTime, renderMetalsCardHtml, updateMetalsCardDom } from '../metals-card.js'
 
 const TEXT_ZH = {
@@ -23,7 +23,7 @@ const ITEMS = [
 
 const createCardEl = (renderToken = 'token-1') => {
   const grid = { innerHTML: '' }
-  const updatedAt = { textContent: '' }
+  const updatedAt = { textContent: '', classList: { toggle: vi.fn(), remove: vi.fn() } }
   return {
     dataset: { metalsRenderToken: renderToken },
     querySelector: (selector) => (selector === GRID_SELECTOR ? grid : selector === UPDATED_AT_SELECTOR ? updatedAt : null),
@@ -33,6 +33,22 @@ const createCardEl = (renderToken = 'token-1') => {
 }
 
 describe('metals card render', () => {
+  it('marks the timestamp as failed but keeps the quote data', () => {
+    const cardEl = createCardEl()
+    updateMetalsCardDom({
+      cardEl,
+      renderToken: 'token-1',
+      items: ITEMS,
+      text: { ...TEXT_ZH, refreshFailed: '更新失败' },
+      lang: 'zh',
+      refreshFailed: true
+    })
+
+    expect(cardEl.grid.innerHTML).toContain('2400.50')
+    expect(cardEl.updatedAt.textContent).toContain('更新失败')
+    expect(cardEl.updatedAt.classList.toggle).toHaveBeenCalledWith('is-refresh-failed', true)
+  })
+
   it('renders the shell with the card title and loading placeholder', () => {
     const html = renderMetalsCardHtml({ title: '<金银>' }, { text: TEXT_ZH, lang: 'zh' })
 

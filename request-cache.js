@@ -1,19 +1,45 @@
 const defaultNormalizeKey = (key) => String(key || '').trim()
 
 
+/** 单个数据域最多保留的持久缓存份数。 */
+export const DEFAULT_PERSISTENT_MAX_ENTRIES = 2
+
 /**
  * 用键值存储（通常是 chrome.storage.local）构建持久缓存层。
  *
  * @param {object} storage 具备 get/set/remove 的存储对象；缺失时返回 undefined，客户端自动降级为纯内存缓存。
  * @param {string} prefix 键前缀，用于隔离不同数据域的缓存，避免键空间冲突。
+ * @param {object} [options]
+ * @param {number} [options.maxEntries] 该前缀下最多保留几份缓存，默认 2。
+ *   换城市/换股票代码/换热搜来源都会产生新键，不设上限就会一路累积；
+ *   写入后按 ts 只留最新的几份，旧键连同数据一起删掉。
  */
-export const createStoragePersistentStore = (storage, prefix) => {
+export const createStoragePersistentStore = (storage, prefix, { maxEntries = DEFAULT_PERSISTENT_MAX_ENTRIES } = {}) => {
   if (!storage || !prefix) return undefined
   const keyOf = (key) => `${prefix}${key}`
+
+  /** 按写入时间裁剪该前缀下的旧条目；任何失败都不影响本次写入。 */
+  const trim = async () => {
+    if (!Number.isFinite(maxEntries) || maxEntries <= 0) return
+    try {
+      // get(null) 拿全量键，才能发现「这张卡已经不用的旧城市/旧代码」留下的孤儿键。
+      const all = await storage.get(null)
+      const entries = Object.entries(all || {})
+        .filter(([key]) => key.startsWith(prefix))
+        .sort((a, b) => Number(b[1]?.ts || 0) - Number(a[1]?.ts || 0))
+      if (entries.length <= maxEntries) return
+      const staleKeys = entries.slice(maxEntries).map(([key]) => key)
+      if (staleKeys.length) await storage.remove(staleKeys)
+    } catch (error) {
+      console.warn('[chrome-home] persistent cache trim failed', error)
+    }
+  }
+
   return {
     read: async (key) => (await storage.get(keyOf(key)))?.[keyOf(key)] || null,
     write: async (key, entry) => {
       await storage.set({ [keyOf(key)]: entry })
+      await trim()
     },
     remove: async (key) => storage.remove(keyOf(key))
   }

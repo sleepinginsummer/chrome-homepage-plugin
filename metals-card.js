@@ -110,7 +110,7 @@ export const renderMetalsCardHtml = (card, { text, lang }) => {
  *
  * @param {{cardEl: object, renderToken: string, items?: Array<any>, errorText?: string, text: object, lang: string}} params 渲染参数。
  */
-export const updateMetalsCardDom = ({ cardEl, renderToken, items, errorText, text, lang }) => {
+export const updateMetalsCardDom = ({ cardEl, renderToken, items, errorText, text, lang, refreshFailed = false }) => {
   if (!cardEl || cardEl.dataset.metalsRenderToken !== renderToken) return
   const gridEl = cardEl.querySelector('[data-metals-grid]')
   const updatedAtEl = cardEl.querySelector('[data-metals-updated-at]')
@@ -118,18 +118,24 @@ export const updateMetalsCardDom = ({ cardEl, renderToken, items, errorText, tex
 
   if (errorText) {
     if (updatedAtEl) updatedAtEl.textContent = ''
+    updatedAtEl?.classList?.remove?.('is-refresh-failed')
     gridEl.innerHTML = `<div class="metals-empty">${escapeHtml(errorText)}</div>`
     return
   }
 
   if (!Array.isArray(items) || !items.length) {
     if (updatedAtEl) updatedAtEl.textContent = ''
+    updatedAtEl?.classList?.remove?.('is-refresh-failed')
     gridEl.innerHTML = `<div class="metals-empty">${escapeHtml(text.error)}</div>`
     return
   }
 
   const latestTimeText = items.map((item) => item?.timeText).find(Boolean)
-  if (updatedAtEl) updatedAtEl.textContent = formatUpdateTime(latestTimeText, lang)
+  if (updatedAtEl) {
+    const timeText = formatUpdateTime(latestTimeText, lang)
+    updatedAtEl.textContent = refreshFailed ? [timeText, text?.refreshFailed].filter(Boolean).join(' · ') : timeText
+    updatedAtEl.classList?.toggle?.('is-refresh-failed', Boolean(refreshFailed))
+  }
 
   fadeInContentOnce(gridEl)
   gridEl.innerHTML = items

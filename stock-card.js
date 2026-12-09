@@ -110,7 +110,7 @@ export const renderStockCardHtml = (card, { text, lang }) => `
  *
  * @param {{cardEl: object, renderToken: string, items?: Array<any>, errorText?: string, text: object, lang: string}} params 渲染参数。
  */
-export const updateStockCardDom = ({ cardEl, renderToken, items, errorText, text, lang }) => {
+export const updateStockCardDom = ({ cardEl, renderToken, items, errorText, text, lang, refreshFailed = false }) => {
   if (!cardEl || cardEl.dataset.stockRenderToken !== renderToken) return
   const listEl = cardEl.querySelector('[data-stock-list]')
   const updatedAtEl = cardEl.querySelector('[data-stock-updated-at]')
@@ -118,18 +118,25 @@ export const updateStockCardDom = ({ cardEl, renderToken, items, errorText, text
 
   if (errorText) {
     if (updatedAtEl) updatedAtEl.textContent = ''
+    updatedAtEl?.classList?.remove?.('is-refresh-failed')
     listEl.innerHTML = `<div class="stock-empty">${escapeHtml(errorText)}</div>`
     return
   }
 
   if (!items?.length) {
     if (updatedAtEl) updatedAtEl.textContent = ''
+    updatedAtEl?.classList?.remove?.('is-refresh-failed')
     listEl.innerHTML = '<div class="stock-empty">暂无数据</div>'
     return
   }
 
   const latestMarketTime = items.map((it) => it?.marketTime).find((it) => typeof it === 'number')
-  if (updatedAtEl) updatedAtEl.textContent = formatMarketTime(latestMarketTime, lang)
+  if (updatedAtEl) {
+    // 刷新失败但手里还有上次数据时，保留数据本身，只在时间后面挂一个失败标记。
+    const timeText = formatMarketTime(latestMarketTime, lang)
+    updatedAtEl.textContent = refreshFailed ? [timeText, text?.refreshFailed].filter(Boolean).join(' · ') : timeText
+    updatedAtEl.classList?.toggle?.('is-refresh-failed', Boolean(refreshFailed))
+  }
 
   const mini = items.map((it) => {
     const name = escapeHtml(it?.name || it?.symbol || '--')

@@ -849,6 +849,13 @@ body {
   white-space: nowrap;
 }
 
+/* 刷新失败但仍显示上次数据：把时间标成警示色，避免旧数据被当成最新行情。 */
+.card-head-time.is-refresh-failed,
+.hot-head-time.is-refresh-failed {
+  color: #ffb4a8;
+  font-weight: 600;
+}
+
 .metals-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1207,6 +1214,22 @@ body {
   justify-content: center;
   height: 25px;
   min-height: 25px;
+}
+
+.hot-head-time {
+  position: absolute;
+  /* 右侧 5px 起是 22px 的刷新按钮，时间位必须让开它。 */
+  right: 34px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 126px;
+  font-size: 11px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .hot-title {

@@ -98,10 +98,19 @@ export const createHotCardController = ({
   const getSourceTitle = (card) => String(card?.sourceTitle || card?.title || DEFAULT_SOURCE)
   const normalizeSource = (value) => (HOT_SOURCES.includes(value) ? value : DEFAULT_SOURCE)
 
+  // 每张卡最近一次成功渲染的榜单与时刻：刷新失败时保留旧榜单并标出失败。
+  const lastGoodState = new WeakMap()
+
+  const formatClock = (ts) => {
+    const date = new Date(typeof ts === 'number' ? ts : Date.now())
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  }
+
   const renderHtml = (card) => `
     <div class="hot-card">
       <div class="hot-header">
         <div class="hot-title">${escapeHtml(getSourceTitle(card))}</div>
+        <div class="hot-head-time" data-hot-updated-at></div>
         <button class="hot-refresh" type="button" aria-label="刷新" data-hot-action="refresh">
           <svg class="hot-refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 0 1-15.3 6.4"></path>
@@ -117,10 +126,18 @@ export const createHotCardController = ({
     </div>
   `
 
-  const updateCardDom = ({ cardEl, renderToken, items, errorText }) => {
+  const updateCardDom = ({ cardEl, renderToken, items, errorText, headTimeText, refreshFailed = false }) => {
     if (!cardEl || cardEl.dataset[RENDER_TOKEN_KEY] !== renderToken) return
     const listEl = cardEl.querySelector('[data-hot-list]')
     if (!listEl) return
+
+    // 卡头时间位：正常显示抓取时刻（与股票/贵金属的写法一致），刷新失败时在时间后标注，
+    // 避免旧榜单被当成刚抓到的。
+    const headTimeEl = cardEl.querySelector('[data-hot-updated-at]')
+    if (headTimeEl) {
+      headTimeEl.textContent = headTimeText || ''
+      headTimeEl.classList?.toggle?.('is-refresh-failed', Boolean(refreshFailed))
+    }
 
     if (errorText) {
       listEl.innerHTML = `<div class="hot-empty">${escapeHtml(errorText)}</div>`
@@ -155,15 +172,37 @@ export const createHotCardController = ({
       await paintStaleOnce(
         cardEl,
         'hotStalePainted',
-        () => client.peekStale(getSourceTitle(card)).then((entry) => entry?.data ?? null),
-        (staleItems) => updateCardDom({ cardEl, renderToken, items: staleItems })
+        () => client.peekStale(getSourceTitle(card)),
+        (entry) => {
+          const staleItems = Array.isArray(entry) ? entry : entry?.data
+          const clock = formatClock(entry?.ts)
+          if (cardEl) lastGoodState.set(cardEl, { items: staleItems, clock })
+          updateCardDom({ cardEl, renderToken, items: staleItems, headTimeText: clock })
+        }
       )
     }
 
     try {
-      const items = await client.load(getSourceTitle(card), { forceRefresh })
-      updateCardDom({ cardEl, renderToken, items })
-    } catch {
+      // fallbackToStale 关掉：失败要能被这里接住并标记「更新失败」，
+      // 否则客户端会把错误吞掉、继续显示旧数据，用户无从知道没刷新成功。
+      const items = await client.load(getSourceTitle(card), { forceRefresh, fallbackToStale: false })
+      const clock = formatClock()
+      if (cardEl && items?.length) lastGoodState.set(cardEl, { items, clock })
+      updateCardDom({ cardEl, renderToken, items, headTimeText: clock })
+    } catch (error) {
+      console.warn('[chrome-home] hotCard:refreshFailed', card.id, error?.message || String(error))
+      const lastGood = cardEl ? lastGoodState.get(cardEl) : null
+      // 有上次榜单就保留，只在卡头标「更新失败」。
+      if (lastGood?.items?.length) {
+        updateCardDom({
+          cardEl,
+          renderToken,
+          items: lastGood.items,
+          headTimeText: `${lastGood.clock} · 更新失败`,
+          refreshFailed: true
+        })
+        return
+      }
       updateCardDom({ cardEl, renderToken, items: [], errorText: '加载失败，点击刷新重试' })
     }
   }
