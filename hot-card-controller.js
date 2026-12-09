@@ -11,12 +11,14 @@
  */
 
 import { createHotNewsClient } from './hot-news.js'
+import { paintStaleOnce } from './stale-paint.js'
 
 const CARD_TYPE = 'hot'
 const RENDER_TOKEN_KEY = 'hotRenderToken'
 const ITEM_ACTION_SELECTOR = '[data-hot-action]'
 const ITEM_LINK_SELECTOR = '[data-hot-link]'
-const INITIAL_LOAD_DELAY_MS = 800
+// 首拉只让出一帧级的空闲时间：原来 800ms 是为了避让首屏渲染，实测代价是内容白等近 1 秒。
+const INITIAL_LOAD_DELAY_MS = 200
 const DEFAULT_SOURCE = '知乎'
 const MAX_ITEMS = 50
 
@@ -83,7 +85,8 @@ export const createHotCardController = ({
   cards,
   openUrl,
   closeOverlays,
-  client = createHotNewsClient(),
+  storage,
+  client = createHotNewsClient({ storage }),
   root = getDocument()
 }) => {
   // 重要逻辑：弹窗模式属于卡片域内部状态，页面不需要知道。
@@ -147,6 +150,16 @@ export const createHotCardController = ({
    * 拉取并写入卡片 DOM；失败时写入错误态，卡片本身保留。
    */
   const load = async (card, { cardEl, renderToken, forceRefresh = false }) => {
+    // 首帧先画上次热搜，网络结果回来再覆盖。
+    if (!forceRefresh) {
+      await paintStaleOnce(
+        cardEl,
+        'hotStalePainted',
+        () => client.peekStale(getSourceTitle(card)).then((entry) => entry?.data ?? null),
+        (staleItems) => updateCardDom({ cardEl, renderToken, items: staleItems })
+      )
+    }
+
     try {
       const items = await client.load(getSourceTitle(card), { forceRefresh })
       updateCardDom({ cardEl, renderToken, items })

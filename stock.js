@@ -7,9 +7,12 @@
  * - 行情接口返回 GBK 编码文本，需要按 ArrayBuffer 解码。
  */
 
+import { createStoragePersistentStore } from './request-cache.js'
+
 const DEFAULT_CACHE_TTL_MS = 60 * 1000
 const DEFAULT_TIMEOUT_MS = 9000
 const MAX_SYMBOLS = 20
+const STORAGE_KEY_PREFIX = 'chromeHomeStockCache:'
 
 /**
  * 安全转换数字。
@@ -180,6 +183,7 @@ export const fetchGbkText = async (url, { timeoutMs = DEFAULT_TIMEOUT_MS, fetchF
  */
 export const createStockClient = ({
   fetchFn = globalThis.fetch,
+  storage,
   now = Date.now,
   cacheTtlMs = DEFAULT_CACHE_TTL_MS,
   timeoutMs = DEFAULT_TIMEOUT_MS
@@ -188,6 +192,28 @@ export const createStockClient = ({
   // 让 peek/invalidate(cardId) 的既有调用方式保持不变。
   const cache = new Map()
   const cardKeyMap = new Map()
+  // 持久缓存：内存缓存只活在单个页面实例里，新开标签页必然为空，
+  // 有了它才能先把上次行情画出来，而不是每次空白等一轮网络。
+  const persistent = createStoragePersistentStore(storage, STORAGE_KEY_PREFIX)
+
+  const readPersisted = async (key) => {
+    if (!persistent) return null
+    try {
+      return await persistent.read(key)
+    } catch {
+      // 持久层不可用时静默降级为纯内存缓存。
+      return null
+    }
+  }
+
+  const writePersisted = async (key, entry) => {
+    if (!persistent) return
+    try {
+      await persistent.write(key, entry)
+    } catch {
+      // 写失败不影响本次返回，下次仍然走网络。
+    }
+  }
 
   /**
    * 读取指定卡片的行情；命中缓存且未过期时直接返回。代码相同的卡片共享同一条缓存。
@@ -200,9 +226,20 @@ export const createStockClient = ({
       return cached.items
     }
 
+    // 内存未命中先看持久缓存（新标签页场景），命中且未过期就不必再发请求。
+    if (!forceRefresh && !cached) {
+      const persisted = await readPersisted(key)
+      if (Array.isArray(persisted?.items) && now() - persisted.ts < cacheTtlMs) {
+        cache.set(key, persisted)
+        return persisted.items
+      }
+    }
+
     const rawText = await fetchGbkText(getStockApiUrl(symbols), { timeoutMs, fetchFn })
     const items = parseStockApiData(rawText, symbols)
-    cache.set(key, { ts: now(), items })
+    const entry = { ts: now(), items }
+    cache.set(key, entry)
+    void writePersisted(key, entry)
     return items
   }
 
@@ -210,13 +247,30 @@ export const createStockClient = ({
    * 只读缓存：编辑弹窗展示行情时用，不触发请求。
    */
   const peek = (cardId) => cache.get(cardKeyMap.get(cardId))?.items || []
+  /**
+   * 忽略 TTL 读取上次行情（内存优先，其次持久层），用于新标签页首帧直接绘制。
+   * 与 load 不同，这里不会因为过期而返回 null，过期判断交给调用方（只影响展示，不影响刷新）。
+   */
+  const peekStale = async (cardId, symbols) => {
+    const key = normalizeStockSymbolsInput(symbols).join('|')
+    cardKeyMap.set(cardId, key)
+    const cached = cache.get(key)
+    if (Array.isArray(cached?.items)) return cached.items
+    const persisted = await readPersisted(key)
+    if (Array.isArray(persisted?.items)) {
+      cache.set(key, persisted)
+      return persisted.items
+    }
+    return null
+  }
 
   const invalidate = (cardId) => {
     const key = cardKeyMap.get(cardId)
     if (key === undefined) return
     cache.delete(key)
     cardKeyMap.delete(cardId)
+    void persistent?.remove?.(key)
   }
 
-  return { load, peek, invalidate }
+  return { load, peek, peekStale, invalidate }
 }

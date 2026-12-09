@@ -18,6 +18,8 @@ import { createCardDragController } from './card-drag.js'
 const DEFAULT_TYPE = 'link'
 // 轮询间隔：由 60s 提到 120s，周期请求数与定时器唤醒次数减半；行情时效性以该值为准，手动刷新不受影响。
 const DEFAULT_POLL_INTERVAL_MS = 2 * 60 * 1000
+// 调度器最小唤醒间隔：避免 nextDueAt 已过期时排出一个 0ms 的忙循环。
+const POLL_MIN_DELAY_MS = 250
 
 /**
  * 默认根节点。node 测试环境没有 document，这里必须用 typeof 探测而不是直接引用 document。
@@ -41,6 +43,7 @@ const ADD_CARD_ICON = `
  * @param {function(object): void} [options.onContextMenu] 右键卡片菜单。
  * @param {function(): void} [options.onAddCard] 点击新增卡片。
  * @param {function(Error): void} [options.onDragError] 拖拽排序失败回调。
+ * @param {function(): string} [options.getLang] 当前语言，参与渲染签名（切语言后卡片文本要跟着变）。
  * @param {function(object): object} [options.createDragController] 拖拽控制器工厂，测试可注入。
  * @param {object} [options.root=document] DOM 根节点。
  * @returns {{ render: function(): void, deleteCard: function(string): Promise<void>,
@@ -53,24 +56,65 @@ export const createCardGrid = ({
   onContextMenu,
   onAddCard,
   onDragError,
+  getLang,
   root = getDocument(),
   createDragController = createCardDragController
 }) => {
   let dragging = false
   let dragController = null
-  // cardId -> 轮询条目 { cardId, div, tokenDatasetKey, loadData, intervalMs, timer }
+  // cardId -> 轮询条目 { cardId, div, tokenDatasetKey, loadData, intervalMs, nextDueAt }
   const pollTimers = new Map()
+  // 整个网格共用一个自调度定时器，见 scheduleNextPoll。
+  let pollTimer = null
   let visibilityBound = false
+  // 上一次渲染的签名，用于跳过无效重建，见 computeRenderKey。
+  let lastRenderKey = null
   const resourceCleanups = new Set()
 
+  const now = () => Date.now()
   const $ = (selector) => root?.querySelector?.(selector) || null
   const entryFor = (card) => registry?.[card?.type || DEFAULT_TYPE] || registry?.[DEFAULT_TYPE]
 
   const clearPolling = () => {
-    for (const entry of pollTimers.values()) {
-      if (entry.timer) clearInterval(entry.timer)
-    }
+    if (pollTimer) clearTimeout(pollTimer)
+    pollTimer = null
     pollTimers.clear()
+  }
+
+  /**
+   * 单个调度器：按「最早到期」安排下一次唤醒。
+   *
+   * 原实现是每张数据卡各自一个 setInterval，四张卡就是四个定时器、四次后台唤醒；
+   * 合并成一个自调度定时器后，同一时刻只存在一个 timer，且仍保持各卡自己的间隔。
+   */
+  const scheduleNextPoll = () => {
+    if (pollTimer) {
+      clearTimeout(pollTimer)
+      pollTimer = null
+    }
+    const doc = getDocument()
+    // 页面隐藏时不排程；回到前台由 visibilitychange 统一恢复并补拉。
+    if (doc?.hidden) return
+    let earliest = null
+    for (const entry of pollTimers.values()) {
+      if (earliest === null || entry.nextDueAt < earliest) earliest = entry.nextDueAt
+    }
+    if (earliest === null) return
+    pollTimer = setTimeout(runDuePolls, Math.max(POLL_MIN_DELAY_MS, earliest - now()))
+  }
+
+  /**
+   * 执行所有已到期的轮询：不强制刷新，走各域客户端的 TTL 缓存；卡片已删除时 runPollTick 内部跳过。
+   */
+  function runDuePolls() {
+    pollTimer = null
+    const current = now()
+    for (const entry of pollTimers.values()) {
+      if (entry.nextDueAt > current) continue
+      entry.nextDueAt = current + entry.intervalMs
+      runPollTick(entry)
+    }
+    scheduleNextPoll()
   }
 
   const clearResources = () => {
@@ -91,10 +135,6 @@ export const createCardGrid = ({
     })
   }
 
-  const armPollTimer = (entry) => {
-    if (entry.timer) clearInterval(entry.timer)
-    entry.timer = setInterval(() => runPollTick(entry), entry.intervalMs)
-  }
 
   /**
    * 重要逻辑：标签页隐藏（切走或最小化）时停掉全部轮询定时器，避免后台空耗网络/CPU；
@@ -107,16 +147,16 @@ export const createCardGrid = ({
     visibilityBound = true
     doc.addEventListener('visibilitychange', () => {
       if (doc.hidden) {
-        for (const entry of pollTimers.values()) {
-          if (entry.timer) clearInterval(entry.timer)
-          entry.timer = null
-        }
+        // 只停一个调度器即可；条目的 nextDueAt 保留，回前台时统一重置。
+        if (pollTimer) clearTimeout(pollTimer)
+        pollTimer = null
         return
       }
       for (const entry of pollTimers.values()) {
-        armPollTimer(entry)
+        entry.nextDueAt = now() + entry.intervalMs
         runPollTick(entry)
       }
+      scheduleNextPoll()
     })
   }
 
@@ -132,11 +172,11 @@ export const createCardGrid = ({
     // 避免每次配置变更都全量重拉行情。
     void loadData(card, { cardEl: div, renderToken, forceRefresh: false })
 
-    const entry = { cardId: card.id, div, tokenDatasetKey, loadData, intervalMs, timer: null }
+    const entry = { cardId: card.id, div, tokenDatasetKey, loadData, intervalMs, nextDueAt: now() + intervalMs }
     pollTimers.set(card.id, entry)
     bindVisibilityPause()
     const doc = getDocument()
-    if (!(doc && doc.hidden)) armPollTimer(entry)
+    if (!(doc && doc.hidden)) scheduleNextPoll()
   }
 
   const initializeCard = (card, div) => {
@@ -198,15 +238,32 @@ export const createCardGrid = ({
     setTimeout(() => placeholder.remove?.(), 220)
   }
 
-  const render = () => {
+  /**
+   * 渲染签名：卡片内容 + 语言。
+   *
+   * 用途是跳过无效重建——主题切换、同步状态变化、设置里改了与卡片无关的项时，
+   * main() 也会再调一次 render()，但此时卡片清单没变，重建 DOM 只会白扔一次
+   * innerHTML 清空、事件绑定与轮询重新初始化。语言必须入签名，否则切语言后
+   * 卡片的默认标题不会跟着变。
+   */
+  const computeRenderKey = () => {
+    const list = cards.list()
+    return `${typeof getLang === 'function' ? getLang() : ''}|${list.map((card) => JSON.stringify(card)).join('|')}`
+  }
+
+  const render = (options = {}) => {
+    const container = $('#cardsGrid')
+    if (!container) return
+
+    const nextKey = computeRenderKey()
+    if (!options.force && nextKey === lastRenderKey) return
+
     dragController?.cancel({ restore: false })
     clearResources()
     clearPolling()
     hidePlaceholder()
-
-    const container = $('#cardsGrid')
-    if (!container) return
     container.innerHTML = ''
+    lastRenderKey = nextKey
 
     for (const card of cards.list()) {
       const div = createCardElement(card)
@@ -259,7 +316,8 @@ export const createCardGrid = ({
       },
       onError: (error) => {
         onDragError?.(error)
-        render()
+        // 拖拽失败时 DOM 可能停在中间状态，必须强制重建。
+        render({ force: true })
       }
     })
   }

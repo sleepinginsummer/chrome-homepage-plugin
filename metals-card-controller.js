@@ -12,6 +12,7 @@
  */
 
 import { createMetalsClient } from './metals.js'
+import { paintStaleOnce } from './stale-paint.js'
 import { renderMetalsCardHtml, updateMetalsCardDom } from './metals-card.js'
 
 const CARD_TYPE = 'metals'
@@ -45,7 +46,8 @@ export const createMetalsCardController = ({
   cards,
   openUrl,
   send,
-  client = createMetalsClient({ send }),
+  storage,
+  client = createMetalsClient({ send, storage }),
   root = getDocument()
 }) => {
   const $ = (selector) => root?.querySelector?.(selector) || null
@@ -58,6 +60,16 @@ export const createMetalsCardController = ({
   const loadData = async (card, { cardEl, renderToken, forceRefresh = false }) => {
     const text = getText()
     const lang = getLang?.()
+    // 首帧先画上次报价，后台抓取结果回来再覆盖。
+    if (!forceRefresh) {
+      await paintStaleOnce(
+        cardEl,
+        'metalsStalePainted',
+        () => client.peekStale(),
+        (staleItems) => updateMetalsCardDom({ cardEl, renderToken, items: staleItems, text, lang })
+      )
+    }
+
     try {
       const items = await client.load(card.id, { forceRefresh })
       updateMetalsCardDom({ cardEl, renderToken, items, text, lang })

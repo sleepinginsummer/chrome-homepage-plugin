@@ -1,8 +1,9 @@
-import { createCachedRequestClient } from './request-cache.js'
+import { createCachedRequestClient, createStoragePersistentStore } from './request-cache.js'
 
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 9000
 const DEFAULT_RETRY_DELAYS_MS = [800, 1600]
+const STORAGE_KEY_PREFIX = 'chromeHomeHotCache:'
 
 const getHotApiUrl = (sourceTitle) =>
   `https://bot.znzme.com/dailyhot?title=${encodeURIComponent(String(sourceTitle || '知乎'))}`
@@ -28,6 +29,7 @@ export const createHotNewsClient = ({
   now = Date.now,
   cacheTtlMs = DEFAULT_CACHE_TTL_MS,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  storage,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS
 } = {}) => createCachedRequestClient({
   loadOnce: async (sourceTitle, signal) => {
@@ -45,7 +47,9 @@ export const createHotNewsClient = ({
   now,
   cacheTtlMs,
   timeoutMs,
-  retryDelaysMs
+  retryDelaysMs,
+  // 持久缓存：新标签页先用上次的热搜占位，再静默刷新。
+  persistentStore: createStoragePersistentStore(storage, STORAGE_KEY_PREFIX)
 })
 
 export { getHotApiUrl, parseHotApiData }

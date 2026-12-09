@@ -8,13 +8,15 @@
  * - 天气缓存按城市失效，卡片删除/改城市时由 cleanup 负责回收。
  */
 
+import { paintStaleOnce } from './stale-paint.js'
 import { createWeatherClient } from './weather.js'
 import { renderWeatherCardHtml, updateWeatherCardDom } from './weather-card.js'
 
 const CARD_TYPE = 'weather'
 const RENDER_TOKEN_KEY = 'weatherRenderToken'
 const ITEM_ACTION_SELECTOR = '[data-weather-action]'
-const INITIAL_LOAD_DELAY_MS = 800
+// 首拉只让出一帧级的空闲时间：原来 800ms 是为了避让首屏渲染，实测代价是内容白等近 1 秒。
+const INITIAL_LOAD_DELAY_MS = 200
 
 /**
  * 默认根节点。node 测试环境没有 document，这里必须用 typeof 探测而不是直接引用 document。
@@ -64,6 +66,16 @@ export const createWeatherCardController = ({
    */
   const load = async (card, { cardEl, renderToken, forceRefresh = false }) => {
     const text = getText()
+    // 首帧先画上次天气（持久缓存 30 分钟），网络结果回来再覆盖。
+    if (!forceRefresh) {
+      await paintStaleOnce(
+        cardEl,
+        'weatherStalePainted',
+        () => client.peekStale(getCity(card)).then((entry) => entry?.data ?? null),
+        (stale) => updateWeatherCardDom({ cardEl, renderToken, data: stale, text })
+      )
+    }
+
     try {
       const data = await client.load(getCity(card), { forceRefresh })
       updateWeatherCardDom({ cardEl, renderToken, data, text })

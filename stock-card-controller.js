@@ -12,6 +12,7 @@
  */
 
 import { buildNextSymbols, createStockClient, formatTencentSymbol, getStockSymbols, normalizeStockSymbolsInput } from './stock.js'
+import { paintStaleOnce } from './stale-paint.js'
 import { getStockCardTitle, renderStockCardHtml, renderStockEditorHtml, updateStockCardDom } from './stock-card.js'
 
 const CARD_TYPE = 'stock'
@@ -50,7 +51,8 @@ export const createStockCardController = ({
   openUrl,
   confirm,
   setError,
-  client = createStockClient(),
+  storage,
+  client = createStockClient({ storage }),
   root = getDocument()
 }) => {
   // 重要逻辑：弹窗模式、正在编辑的卡片与代码都属于卡片域内部状态。
@@ -75,6 +77,16 @@ export const createStockCardController = ({
     if (!symbols.length) {
       updateStockCardDom({ cardEl, renderToken, items: [], errorText: text.empty, text, lang })
       return
+    }
+
+    // 首帧先把上次行情画出来（新标签页内存缓存为空，只有持久层有值），网络结果回来再覆盖。
+    if (!forceRefresh) {
+      await paintStaleOnce(
+        cardEl,
+        'stockStalePainted',
+        () => client.peekStale(card.id, symbols),
+        (staleItems) => updateStockCardDom({ cardEl, renderToken, items: staleItems, text, lang })
+      )
     }
 
     try {
