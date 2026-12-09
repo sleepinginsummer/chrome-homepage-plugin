@@ -36,7 +36,7 @@ const runtimeEntries = [
   'sync-startup.js', 'hot-news.js', 'request-cache.js',
   'weather.js', 'weather-card.js', 'weather-card.css',
   'card-drag.js', 'card-icon.js', 'url-utils.js',
-  'icon.svg', 'icons', 'assets', 'LICENSE'
+  'icons', 'assets', 'LICENSE'
 ]
 
 for (const entry of runtimeEntries) {
@@ -48,7 +48,15 @@ const relativeOutput = `dist/chrome-home-plugin-v${version}.zip`
 const output = join(rootDir, relativeOutput)
 rmSync(output, { force: true })
 
-const zipResult = spawnSync('zip', ['-q', '-r', relativeOutput, ...runtimeEntries], {
+// 天气背景原图（*.jpg）已以 base64 内嵌进 *-tile.svg，独立副本只是可复现源图（仅测试引用），
+// 不打进安装包，安装体积减少约 168KB。
+const zipExcludePatterns = ['assets/weather-backgrounds/*.jpg']
+const zipExcludeRegexes = zipExcludePatterns.map((pattern) =>
+  new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`)
+)
+const isZipExcluded = (file) => zipExcludeRegexes.some((regex) => regex.test(file))
+
+const zipResult = spawnSync('zip', ['-q', '-r', relativeOutput, ...runtimeEntries, '-x', ...zipExcludePatterns], {
   cwd: rootDir,
   encoding: 'utf8'
 })
@@ -76,6 +84,11 @@ const collectRuntimeFiles = (entry) => {
   return readdirSync(absolutePath).flatMap((child) => collectRuntimeFiles(`${entry}/${child}`))
 }
 for (const entry of runtimeEntries.flatMap(collectRuntimeFiles)) {
+  if (isZipExcluded(entry)) {
+    // 排除项若混进包里说明 -x 规则失效，同样视为打包错误。
+    if (archiveEntries.has(entry)) throw new Error(`ZIP 不应包含已排除文件: ${entry}`)
+    continue
+  }
   if (!archiveEntries.has(entry)) throw new Error(`ZIP 缺少运行时文件: ${entry}`)
 }
 

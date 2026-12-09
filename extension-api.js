@@ -183,9 +183,7 @@ export const handleMessageLocally = async (chromeApi, message) => {
   if (isSyncMessage(message)) return handleSyncMessage(chromeApi, message)
 
   if (message?.type === 'fetchMetalsQuote') {
-    console.log('[chrome-home] fetchMetalsQuote:local:start')
     const data = await fetchMetalsQuoteLocally()
-    console.log('[chrome-home] fetchMetalsQuote:local:success', data)
     return { ok: true, data }
   }
 
@@ -285,11 +283,7 @@ export const createExtensionApiClient = ({ chromeApi, timeoutMs = 1500, fastTime
     console.warn('[chrome-home] fallback to local handler:', reason)
 
     try {
-      const result = await handleMessageLocally(chromeApi, payload)
-      if (payload?.type === 'fetchMetalsQuote') {
-        console.log('[chrome-home] fetchMetalsQuote:fallback:result', result)
-      }
-      return result
+      return await handleMessageLocally(chromeApi, payload)
     } catch (err) {
       if (payload?.type === 'fetchMetalsQuote') {
         console.error('[chrome-home] fetchMetalsQuote:fallback:failed', err?.message || String(err))

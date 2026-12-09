@@ -239,11 +239,14 @@ describe('card grid polling', () => {
     grid.render()
     const cardEl = container.children[0]
     expect(loadData).toHaveBeenCalledTimes(1)
-    expect(loadData.mock.calls[0][1]).toMatchObject({ cardEl, forceRefresh: true })
+    // 挂载时不强制刷新：全新页面缓存为空本来就会拉取，页面内重渲染则优先命中缓存。
+    expect(loadData.mock.calls[0][1]).toMatchObject({ cardEl, forceRefresh: false })
     expect(cardEl.dataset.weatherRenderToken).toBeTruthy()
 
     await vi.advanceTimersByTimeAsync(1000)
     expect(loadData).toHaveBeenCalledTimes(2)
+    // 周期 tick 不再强制刷新，走客户端的 TTL 缓存。
+    expect(loadData.mock.calls[1][1]).toMatchObject({ forceRefresh: false })
 
     // 重渲染会清掉旧定时器并立刻拉一次
     grid.render()
@@ -267,5 +270,75 @@ describe('card grid polling', () => {
     await vi.advanceTimersByTimeAsync(1000)
 
     expect(loadData).toHaveBeenCalledTimes(1)
+  })
+})
+
+
+describe('card grid polling visibility', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    delete globalThis.document
+  })
+
+  /** 最小 document 替身：只提供轮询可见性门控用到的 hidden 与 addEventListener。 */
+  const createFakeDocument = (hidden = false) => {
+    const listeners = {}
+    return {
+      hidden,
+      addEventListener: (type, listener) => {
+        if (!listeners[type]) listeners[type] = []
+        listeners[type].push(listener)
+      },
+      fire: (type) => {
+        for (const listener of listeners[type] || []) listener()
+      }
+    }
+  }
+
+  const pollRegistry = (loadData) => ({
+    weather: { render: () => {}, poll: { tokenDatasetKey: 'weatherRenderToken', loadData, intervalMs: 1000 } }
+  })
+
+  it('pauses polling while the page is hidden and catches up when visible again', async () => {
+    const doc = createFakeDocument(false)
+    globalThis.document = doc
+    const loadData = vi.fn(async () => {})
+    const { grid } = createHarness({ seedCards: [WEATHER_CARD], registry: pollRegistry(loadData) })
+
+    grid.render()
+    expect(loadData).toHaveBeenCalledTimes(1)
+
+    doc.hidden = true
+    doc.fire('visibilitychange')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(loadData).toHaveBeenCalledTimes(1) // 隐藏期间不再轮询
+
+    doc.hidden = false
+    doc.fire('visibilitychange')
+    expect(loadData).toHaveBeenCalledTimes(2) // 回到前台补拉一次
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(loadData).toHaveBeenCalledTimes(3) // 定时器恢复，周期轮询继续
+  })
+
+  it('does not arm timers when rendered while hidden', async () => {
+    const doc = createFakeDocument(true)
+    globalThis.document = doc
+    const loadData = vi.fn(async () => {})
+    const { grid } = createHarness({ seedCards: [WEATHER_CARD], registry: pollRegistry(loadData) })
+
+    grid.render()
+    expect(loadData).toHaveBeenCalledTimes(1) // 挂载拉取照常
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(loadData).toHaveBeenCalledTimes(1) // 隐藏状态不启动定时器
+
+    doc.hidden = false
+    doc.fire('visibilitychange')
+    expect(loadData).toHaveBeenCalledTimes(2) // 回到前台后补拉并恢复轮询
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(loadData).toHaveBeenCalledTimes(3)
   })
 })

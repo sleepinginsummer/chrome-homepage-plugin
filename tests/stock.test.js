@@ -105,7 +105,7 @@ describe('stock parser', () => {
 })
 
 describe('stock client', () => {
-  it('decodes the GBK response and caches by card id', async () => {
+  it('decodes the GBK response and caches by symbols', async () => {
     const fetchFn = createFetchStub(buildQuote())
     const client = createStockClient({ fetchFn, now: () => 1000 })
 
@@ -128,6 +128,24 @@ describe('stock client', () => {
     expect(fetchFn).toHaveBeenCalledTimes(2)
     client.invalidate('card-1')
     expect(client.peek('card-1')).toEqual([])
+  })
+
+
+  it('shares one fetch between cards with identical symbols', async () => {
+    const fetchFn = createFetchStub(buildQuote())
+    const client = createStockClient({ fetchFn, now: () => 1000 })
+
+    // 代码相同的两张卡共享同一条缓存，只请求一次。
+    const first = await client.load('card-1', ['600000'])
+    const second = await client.load('card-2', ['600000'])
+
+    expect(second).toBe(first)
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(client.peek('card-2')).toBe(first)
+
+    // 不同代码各自成键，互不干扰。
+    await client.load('card-3', ['AAPL'])
+    expect(fetchFn).toHaveBeenCalledTimes(2)
   })
 
   it('refetches after the cache expires', async () => {

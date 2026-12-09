@@ -55,6 +55,19 @@ describe('metals client', () => {
     expect(send).toHaveBeenCalledWith({ type: 'fetchMetalsQuote' })
   })
 
+
+  it('shares one fetch across cards with different ids', async () => {
+    const send = createSendStub()
+    const client = createMetalsClient({ send, now: () => 1000 })
+
+    // 所有贵金属卡展示同一份报价，不同卡片 id 应共享缓存、只抓一次。
+    const first = await client.load('card-1')
+    const second = await client.load('card-2')
+
+    expect(second).toBe(first)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it('refetches when forced or after the cache expires', async () => {
     const send = createSendStub()
     let now = 1000

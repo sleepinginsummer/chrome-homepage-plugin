@@ -16,7 +16,8 @@
 import { createCardDragController } from './card-drag.js'
 
 const DEFAULT_TYPE = 'link'
-const DEFAULT_POLL_INTERVAL_MS = 60 * 1000
+// 轮询间隔：由 60s 提到 120s，周期请求数与定时器唤醒次数减半；行情时效性以该值为准，手动刷新不受影响。
+const DEFAULT_POLL_INTERVAL_MS = 2 * 60 * 1000
 
 /**
  * 默认根节点。node 测试环境没有 document，这里必须用 typeof 探测而不是直接引用 document。
@@ -57,14 +58,18 @@ export const createCardGrid = ({
 }) => {
   let dragging = false
   let dragController = null
+  // cardId -> 轮询条目 { cardId, div, tokenDatasetKey, loadData, intervalMs, timer }
   const pollTimers = new Map()
+  let visibilityBound = false
   const resourceCleanups = new Set()
 
   const $ = (selector) => root?.querySelector?.(selector) || null
   const entryFor = (card) => registry?.[card?.type || DEFAULT_TYPE] || registry?.[DEFAULT_TYPE]
 
   const clearPolling = () => {
-    for (const timer of pollTimers.values()) clearInterval(timer)
+    for (const entry of pollTimers.values()) {
+      if (entry.timer) clearInterval(entry.timer)
+    }
     pollTimers.clear()
   }
 
@@ -74,20 +79,64 @@ export const createCardGrid = ({
   }
 
   /**
+   * 执行一次轮询 tick：不强制刷新，走各域客户端的 TTL 缓存；卡片已删除时直接跳过。
+   */
+  const runPollTick = (entry) => {
+    const latest = cards.getById(entry.cardId)
+    if (!latest) return
+    void entry.loadData(latest, {
+      cardEl: entry.div,
+      renderToken: entry.div.dataset[entry.tokenDatasetKey],
+      forceRefresh: false
+    })
+  }
+
+  const armPollTimer = (entry) => {
+    if (entry.timer) clearInterval(entry.timer)
+    entry.timer = setInterval(() => runPollTick(entry), entry.intervalMs)
+  }
+
+  /**
+   * 重要逻辑：标签页隐藏（切走或最小化）时停掉全部轮询定时器，避免后台空耗网络/CPU；
+   * 回到前台恢复定时器并按卡片补拉一次（同样走缓存，未过期就不发请求）。
+   * 每个网格实例只绑定一次；node 测试环境没有 document，直接跳过。
+   */
+  const bindVisibilityPause = () => {
+    const doc = getDocument()
+    if (!doc || typeof doc.addEventListener !== 'function' || visibilityBound) return
+    visibilityBound = true
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.hidden) {
+        for (const entry of pollTimers.values()) {
+          if (entry.timer) clearInterval(entry.timer)
+          entry.timer = null
+        }
+        return
+      }
+      for (const entry of pollTimers.values()) {
+        armPollTimer(entry)
+        runPollTick(entry)
+      }
+    })
+  }
+
+  /**
    * 定时轮询：立刻拉一次，之后按间隔刷新，直到重渲染时统一清理。
+   * 页面当前处于隐藏状态时先不启动定时器，等回到前台再启动并补拉。
    */
   const startPolling = (card, div, poll) => {
     const { tokenDatasetKey, loadData, intervalMs = DEFAULT_POLL_INTERVAL_MS } = poll
     const renderToken = crypto.randomUUID()
     div.dataset[tokenDatasetKey] = renderToken
-    void loadData(card, { cardEl: div, renderToken, forceRefresh: true })
+    // 挂载时不强制刷新：全新页面缓存为空、本来就会拉取；页面内重渲染则优先命中缓存，
+    // 避免每次配置变更都全量重拉行情。
+    void loadData(card, { cardEl: div, renderToken, forceRefresh: false })
 
-    const timer = setInterval(() => {
-      const latest = cards.getById(card.id)
-      if (!latest) return
-      void loadData(latest, { cardEl: div, renderToken: div.dataset[tokenDatasetKey], forceRefresh: true })
-    }, intervalMs)
-    pollTimers.set(card.id, timer)
+    const entry = { cardId: card.id, div, tokenDatasetKey, loadData, intervalMs, timer: null }
+    pollTimers.set(card.id, entry)
+    bindVisibilityPause()
+    const doc = getDocument()
+    if (!(doc && doc.hidden)) armPollTimer(entry)
   }
 
   const initializeCard = (card, div) => {

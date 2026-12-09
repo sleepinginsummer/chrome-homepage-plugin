@@ -170,7 +170,7 @@ export const fetchGbkText = async (url, { timeoutMs = DEFAULT_TIMEOUT_MS, fetchF
 }
 
 /**
- * 创建股票行情客户端：按卡片 id 做短时缓存，降低频繁刷新带来的请求压力。
+ * 创建股票行情客户端：按规范化代码列表做缓存键，相同代码的卡片共享一份行情，降低频繁刷新带来的请求压力。
  *
  * @param {object} [options]
  * @param {function} [options.fetchFn] fetch 实现，测试可注入。
@@ -184,30 +184,38 @@ export const createStockClient = ({
   cacheTtlMs = DEFAULT_CACHE_TTL_MS,
   timeoutMs = DEFAULT_TIMEOUT_MS
 } = {}) => {
+  // 缓存键为规范化后的代码列表拼接；cardKeyMap 记录各 cardId 最近一次使用的缓存键，
+  // 让 peek/invalidate(cardId) 的既有调用方式保持不变。
   const cache = new Map()
+  const cardKeyMap = new Map()
 
   /**
-   * 读取指定卡片的行情；命中缓存且未过期时直接返回缓存。
+   * 读取指定卡片的行情；命中缓存且未过期时直接返回。代码相同的卡片共享同一条缓存。
    */
   const load = async (cardId, symbols, { forceRefresh = false } = {}) => {
-    const cached = cache.get(cardId)
+    const key = normalizeStockSymbolsInput(symbols).join('|')
+    cardKeyMap.set(cardId, key)
+    const cached = cache.get(key)
     if (!forceRefresh && cached && now() - cached.ts < cacheTtlMs && Array.isArray(cached.items)) {
       return cached.items
     }
 
     const rawText = await fetchGbkText(getStockApiUrl(symbols), { timeoutMs, fetchFn })
     const items = parseStockApiData(rawText, symbols)
-    cache.set(cardId, { ts: now(), items })
+    cache.set(key, { ts: now(), items })
     return items
   }
 
   /**
    * 只读缓存：编辑弹窗展示行情时用，不触发请求。
    */
-  const peek = (cardId) => cache.get(cardId)?.items || []
+  const peek = (cardId) => cache.get(cardKeyMap.get(cardId))?.items || []
 
   const invalidate = (cardId) => {
-    cache.delete(cardId)
+    const key = cardKeyMap.get(cardId)
+    if (key === undefined) return
+    cache.delete(key)
+    cardKeyMap.delete(cardId)
   }
 
   return { load, peek, invalidate }

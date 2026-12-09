@@ -100,11 +100,6 @@ const fetchMetalsQuote = async () => {
     }
   ]
 
-  console.log('[chrome-home] metals quote fetched', {
-    exchangeRate: usdCnyRate,
-    updatedAt: gold.updatedAt || silver.updatedAt || '',
-    items
-  })
 
   return {
     items,
@@ -120,7 +115,6 @@ chrome.runtime.onInstalled.addListener(async () => {
 })
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  console.log('[chrome-home] onMessage', message?.type)
   ;(async () => {
     if (message?.type === 'getConfig') {
       sendResponse({ ok: true, data: await readConfig(chrome) })
@@ -146,7 +140,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return
     }
     if (message?.type === 'fetchMetalsQuote') {
-      console.log('[chrome-home] fetchMetalsQuote:start')
       const data = await fetchMetalsQuote()
       sendResponse({ ok: true, data })
       return

@@ -13,6 +13,10 @@
 
 const DEFAULT_CACHE_TTL_MS = 60 * 1000
 
+// 重要逻辑：所有贵金属卡展示的是同一份报价（XAU/XAG + USD/CNY），
+// 缓存键固定为常量，多张卡片共享一次抓取；cardId 参数保留只为兼容调用方。
+const SHARED_CACHE_KEY = '__metals__'
+
 /**
  * 把后台返回的原始报价标准化。
  *
@@ -35,7 +39,7 @@ export const normalizeMetalsItems = (data) => {
 }
 
 /**
- * 创建黄金白银客户端：按卡片 id 缓存短时结果，降低轮询带来的后台请求压力。
+ * 创建黄金白银客户端：所有卡片共享一份缓存结果（见 SHARED_CACHE_KEY），降低轮询带来的后台请求压力。
  *
  * @param {object} options
  * @param {function(object): Promise<object>} options.send 扩展内部消息发送。
@@ -52,11 +56,11 @@ export const createMetalsClient = ({
   /**
    * 读取报价；命中未过期缓存时直接返回（缓存与语言无关）。
    *
-   * @param {string} cardId 卡片 id。
+   * @param {string} [cardId] 卡片 id，仅为签名兼容保留；缓存实际全局共享。
    * @param {{forceRefresh?: boolean}} [options] 是否强制刷新。
    */
   const load = async (cardId, { forceRefresh = false } = {}) => {
-    const cached = cache.get(cardId)
+    const cached = cache.get(SHARED_CACHE_KEY)
     if (!forceRefresh && cached && now() - cached.ts < cacheTtlMs && Array.isArray(cached.items)) {
       return cached.items
     }
@@ -66,12 +70,12 @@ export const createMetalsClient = ({
     const items = normalizeMetalsItems(res.data)
     if (!items.length) throw new Error('metals data missing')
 
-    cache.set(cardId, { ts: now(), items })
+    cache.set(SHARED_CACHE_KEY, { ts: now(), items })
     return items
   }
 
-  const invalidate = (cardId) => {
-    cache.delete(cardId)
+  const invalidate = (_cardId) => {
+    cache.delete(SHARED_CACHE_KEY)
   }
 
   return { load, invalidate }
