@@ -162,7 +162,22 @@ const main = async () => {
     const focusedId = await page.evaluate(() => document.activeElement?.id || '')
     check('搜索框自动聚焦', focusedId === 'keywordInput', `activeElement=${focusedId || '(无)'}`)
 
-    check('favicon 使用小尺寸 PNG', faviconHits.some((status) => status === 200), `icon*.png 响应: ${faviconHits.join(',') || '(无)'}`)
+    // 断言改用确定性口径：页面声明的 icon 必须是小尺寸 PNG，且能取到 200。
+    // 只看 response 事件会偶发失败——favicon 命中浏览器缓存时不会再发请求。
+    const favicon = await page.evaluate(async () => {
+      const href = document.querySelector('link[rel="icon"]')?.getAttribute('href') || ''
+      if (!href) return { href, status: 0 }
+      try {
+        return { href, status: (await fetch(href)).status }
+      } catch {
+        return { href, status: 0 }
+      }
+    })
+    check(
+      'favicon 使用小尺寸 PNG',
+      /icons\/icon\d+\.png$/.test(favicon.href) && favicon.status === 200,
+      `声明: ${favicon.href || '(无)'}，请求状态: ${favicon.status}`
+    )
     check('不再请求已删除的 icon.svg', svgFaviconHits.length === 0, svgFaviconHits.join(', '))
 
     // ---------- 3. 股票行情链路 ----------
