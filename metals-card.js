@@ -137,8 +137,7 @@ export const updateMetalsCardDom = ({ cardEl, renderToken, items, errorText, tex
     updatedAtEl.classList?.toggle?.('is-refresh-failed', Boolean(refreshFailed))
   }
 
-  fadeInContentOnce(gridEl)
-  gridEl.innerHTML = items
+  const html = items
     .map((item) => {
       // 标题在渲染时才映射语言，缓存里只存 gold/silver 这类稳定 key。
       const itemTitle = item?.key === 'silver' ? text.silver : text.gold
@@ -167,4 +166,10 @@ export const updateMetalsCardDom = ({ cardEl, renderToken, items, errorText, tex
       `
     })
     .join('')
+
+  // 内容没变就不碰 DOM，避免先画旧值再拿回同样数据时重放浮现动画。
+  if (gridEl.innerHTML !== html) {
+    fadeInContentOnce(gridEl)
+    gridEl.innerHTML = html
+  }
 }

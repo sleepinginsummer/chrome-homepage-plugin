@@ -127,8 +127,7 @@ export const updateWeatherCardDom = ({ cardEl, renderToken, data, errorText, tex
     `
   }).join('')
 
-  fadeInContentOnce(contentEl)
-  contentEl.innerHTML = `
+  const html = `
     <div class="weather-current">
       <div class="weather-current-icon">${renderWeatherIcon(current.condition, 'weather-main-icon')}</div>
       <div class="weather-temperature">${escapeHtml(current.temperature || '--')}<span>°</span></div>
@@ -143,4 +142,10 @@ export const updateWeatherCardDom = ({ cardEl, renderToken, data, errorText, tex
     </div>
     <div class="weather-forecast">${forecastHtml}</div>
   `
+
+  // 内容没变就不碰 DOM，避免先画旧值再拿回同样数据时重放浮现动画。
+  if (contentEl.innerHTML !== html) {
+    fadeInContentOnce(contentEl)
+    contentEl.innerHTML = html
+  }
 }

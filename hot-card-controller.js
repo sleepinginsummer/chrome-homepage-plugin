@@ -149,8 +149,7 @@ export const createHotCardController = ({
       return
     }
 
-    fadeInContentOnce(listEl)
-    listEl.innerHTML = items
+    const html = items
       .slice(0, MAX_ITEMS)
       .map(
         (item, index) => `
@@ -161,6 +160,12 @@ export const createHotCardController = ({
     `
       )
       .join('')
+
+    // 内容没变就不碰 DOM，避免先画旧值再拿回同样数据时重放浮现动画。
+    if (listEl.innerHTML !== html) {
+      fadeInContentOnce(listEl)
+      listEl.innerHTML = html
+    }
   }
 
   /**

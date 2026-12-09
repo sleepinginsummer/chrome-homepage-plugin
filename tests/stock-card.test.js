@@ -183,4 +183,30 @@ describe('stock card dom fade-in', () => {
     updateStockCardDom({ cardEl, renderToken: 'fade-3', items: ITEMS, errorText: '', text: TEXT, lang: 'zh' })
     expect(added.filter((cls) => cls === 'data-fade-in')).toHaveLength(1)
   })
+
+  it('does not rewrite the list when the data has not changed', () => {
+    // 用带 setter 的桩统计实际写入次数：先画旧值再拿回同样的新值时不应重写 DOM，
+    // 否则浮现动画会重放，看起来就是「闪一下」。
+    let writes = 0
+    let html = ''
+    const list = {
+      get innerHTML() {
+        return html
+      },
+      set innerHTML(value) {
+        writes += 1
+        html = value
+      }
+    }
+    const cardEl = { dataset: { stockRenderToken: 'same-1' }, querySelector: () => list }
+
+    updateStockCardDom({ cardEl, renderToken: 'same-1', items: ITEMS, text: TEXT, lang: 'zh' })
+    updateStockCardDom({ cardEl, renderToken: 'same-1', items: ITEMS, text: TEXT, lang: 'zh' })
+
+    expect(writes).toBe(1)
+
+    // 数据真的变了才重写。
+    updateStockCardDom({ cardEl, renderToken: 'same-1', items: [{ ...ITEMS[0], price: 11.1 }], text: TEXT, lang: 'zh' })
+    expect(writes).toBe(2)
+  })
 })

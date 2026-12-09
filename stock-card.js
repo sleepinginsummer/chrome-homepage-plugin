@@ -158,8 +158,12 @@ export const updateStockCardDom = ({ cardEl, renderToken, items, errorText, text
     `
   })
 
-  if (mini.length) fadeInContentOnce(listEl)
-  listEl.innerHTML = mini.length ? mini.join('') : `<div class="stock-empty">${escapeHtml(text.empty)}</div>`
+  const html = mini.length ? mini.join('') : `<div class="stock-empty">${escapeHtml(text.empty)}</div>`
+  // 内容没变就不碰 DOM：先画旧值再拿回同样的新值时，不会重放浮现动画造成「闪一下」。
+  if (listEl.innerHTML !== html) {
+    if (mini.length) fadeInContentOnce(listEl)
+    listEl.innerHTML = html
+  }
 }
 
 /**
