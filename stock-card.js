@@ -100,7 +100,7 @@ export const renderStockCardHtml = (card, { text, lang }) => `
         <div class="card-head-time" data-stock-updated-at></div>
       </div>
       <div class="stock-list-mini" data-stock-list>
-        <div class="stock-empty">${escapeHtml(text.loading)}</div>
+        <div class="stock-empty deferred-loading">${escapeHtml(text.loading)}</div>
       </div>
     </div>
   `

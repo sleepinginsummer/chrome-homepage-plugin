@@ -99,7 +99,7 @@ export const renderMetalsCardHtml = (card, { text, lang }) => {
         <div class="card-head-time" data-metals-updated-at></div>
       </div>
       <div class="metals-grid" data-metals-grid>
-        <div class="metals-empty">${escapeHtml(text.loading)}</div>
+        <div class="metals-empty deferred-loading">${escapeHtml(text.loading)}</div>
       </div>
     </div>
   `

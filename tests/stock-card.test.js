@@ -36,6 +36,8 @@ describe('stock card render', () => {
     expect(html).toContain('&lt;股票&gt;')
     expect(html).not.toContain('<股票>')
     expect(html).toContain(TEXT.loading)
+    // 首屏加载文案必须延迟显示，否则有历史数据时会先闪一下「加载中」。
+    expect(html).toContain('deferred-loading')
     expect(html).toContain('data-stock-action="refresh"')
     expect(html).toContain('data-stock-list')
   })

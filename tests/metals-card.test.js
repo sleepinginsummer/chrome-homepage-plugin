@@ -55,6 +55,8 @@ describe('metals card render', () => {
     expect(html).toContain('&lt;金银&gt;')
     expect(html).not.toContain('<金银>')
     expect(html).toContain(TEXT_ZH.loading)
+    // 加载文案延迟出现，避免有缓存时先闪「加载中」。
+    expect(html).toContain('deferred-loading')
     expect(html).toContain('data-metals-action="refresh"')
   })
 
